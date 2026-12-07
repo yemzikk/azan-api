@@ -5,21 +5,21 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url('/fonts/inter-latin.woff2?v=ea18b2495fc4') format('woff2');
+  src: url('/fonts/inter-latin.woff2?v=34449cb7fb8c') format('woff2');
 }
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
-  src: url('/fonts/jetbrains-mono-latin.woff2?v=ea18b2495fc4') format('woff2');
+  src: url('/fonts/jetbrains-mono-latin.woff2?v=34449cb7fb8c') format('woff2');
 }
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   font-style: normal;
   font-weight: 200 800;
   font-display: swap;
-  src: url('/fonts/atkinson-hyperlegible-next-latin.woff2?v=ea18b2495fc4') format('woff2');
+  src: url('/fonts/atkinson-hyperlegible-next-latin.woff2?v=34449cb7fb8c') format('woff2');
 }
 
 :root {
@@ -111,6 +111,23 @@ h1, h2, h3, h4, p { margin: 0; }
 .mnav[open] > summary .ic { transform: rotate(180deg); }
 .mnav > nav { padding: 0 8px 8px; }
 .mnav .sg:first-child { margin-top: 4px; }
+
+/* Top of a page: breadcrumb and "Copy for agent", a button with a menu beside it */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.top .crumb { margin: 0; }
+.agent { position: relative; display: flex; margin-left: auto; }
+.agent-copy, .agent-more > summary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--forest); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.agent-copy { padding: 0 12px; border-radius: 6px 0 0 6px; }
+/* Room for the longest label, so the button keeps its width while it says "Copied". */
+.agent-copy span { min-width: 7em; text-align: left; }
+.agent-more > summary { width: 36px; height: 100%; margin-left: -1px; border-radius: 0 6px 6px 0; list-style: none; }
+.agent-more > summary::-webkit-details-marker { display: none; }
+.agent-copy:hover, .agent-more > summary:hover, .agent-more[open] > summary { position: relative; border-color: var(--gold); }
+.agent-more[open] > summary .ic { transform: rotate(180deg); }
+.agent-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: flex; flex-direction: column; width: min(310px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(23, 59, 51, .12); }
+.agent-menu > * { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; line-height: 1.45; text-align: left; cursor: pointer; }
+.agent-menu > *:hover { background: var(--soft); color: var(--muted); text-decoration: none; }
+.agent-menu strong { color: var(--forest); font-size: 14px; font-weight: 600; }
 
 /* Typography */
 .crumb { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }

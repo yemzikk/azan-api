@@ -1,8 +1,9 @@
 // Developer documentation at api.azantimes.in (pages from scripts/docs-pages.mjs): copy
-// buttons, the language tabs on Quick start and the Try it console on each endpoint page.
+// buttons, "Copy for agent", the language tabs on Quick start and the Try it console on
+// each endpoint page.
 // Try it requests this site's own /v2/ files and builds every element with textContent,
 // so nothing in a response is ever read as HTML.
-import { enhanceAll } from '/dashboard/js/brand-controls.js?v=ea18b2495fc4';
+import { enhanceAll } from '/dashboard/js/brand-controls.js?v=34449cb7fb8c';
 
 const API_BASE = 'https://api.azantimes.in';
 const TIME_ZONE = 'Asia/Kolkata';
@@ -30,36 +31,95 @@ const formatSize = (bytes) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).t
 const formatDate = (date, options) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 
 // ---------------------------------------------------------------------------------------
-// Copy buttons: data-copy names an element to copy, data-copy-text holds the text itself.
+// Copy buttons: data-copy names an element to copy (a <template> holds text that is not
+// shown on the page), data-copy-text holds the text itself and data-copy-url is a file to
+// fetch. data-copy-label names another element to show "Copied" on.
 // ---------------------------------------------------------------------------------------
+const loading = new Map();
+const loaded = new Map();
+
+/** The text of a file on this site, fetched once. Browsers only allow copying right after a
+    click, so the menu loads its file when it opens and the click finds the text ready. */
+function load(url) {
+  if (!loading.has(url)) {
+    loading.set(url, fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.text();
+    }).then((text) => {
+      loaded.set(url, text);
+      return text;
+    }, (error) => {
+      // Let the next click try again.
+      loading.delete(url);
+      throw error;
+    }));
+  }
+  return loading.get(url);
+}
+
 async function copy(button) {
   const target = button.dataset.copy ? document.getElementById(button.dataset.copy) : null;
-  const text = button.dataset.copyText ?? target?.textContent ?? '';
-  const label = button.querySelector('span') ?? button;
+  const shown = target && !(target instanceof HTMLTemplateElement) ? target : null;
+  const url = button.dataset.copyUrl;
+  const label = (button.dataset.copyLabel && document.getElementById(button.dataset.copyLabel)) || button.querySelector('span') || button;
   label.dataset.label ??= label.textContent;
+  const show = (text, announcement) => {
+    label.textContent = text;
+    announcer.textContent = announcement;
+    clearTimeout(label.resetLabel);
+    label.resetLabel = setTimeout(() => { label.textContent = label.dataset.label; }, 2000);
+  };
+  let text;
+  try {
+    text = url ? loaded.get(url) ?? await load(url) : button.dataset.copyText ?? (shown ?? target?.content)?.textContent ?? '';
+  } catch {
+    show('Not loaded', 'The text could not be loaded. Check your connection and try again.');
+    return;
+  }
   try {
     await navigator.clipboard.writeText(text);
-    label.textContent = 'Copied';
-    announcer.textContent = 'Copied to clipboard.';
+    show('Copied', 'Copied to clipboard.');
   } catch {
     // Without clipboard permission, select the text so the keyboard can copy it.
-    if (target) {
+    if (shown) {
       const range = document.createRange();
-      range.selectNodeContents(target);
+      range.selectNodeContents(shown);
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     }
-    label.textContent = target ? 'Text selected' : 'Copy blocked';
-    announcer.textContent = target ? 'Copy is not available here. The text is selected; copy it with the keyboard.' : 'Copy is not available in this browser.';
+    show(shown ? 'Text selected' : 'Copy blocked', shown ? 'Copy is not available here. The text is selected; copy it with the keyboard.' : 'Copy is not available in this browser.');
   }
-  clearTimeout(button.resetLabel);
-  button.resetLabel = setTimeout(() => { label.textContent = label.dataset.label; }, 2000);
 }
 
 document.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-copy], [data-copy-text]');
+  const button = event.target.closest('[data-copy], [data-copy-text], [data-copy-url]');
   if (button) copy(button);
 });
+
+// ---------------------------------------------------------------------------------------
+// The menu beside "Copy for agent": closes after a choice, on Escape and on a click outside
+// ---------------------------------------------------------------------------------------
+function setupAgent(root) {
+  const menu = root.querySelector('details');
+  const summary = menu.querySelector('summary');
+  const close = () => {
+    // Keep the keyboard where it was: the focused item is about to be hidden.
+    if (menu.open && menu.contains(document.activeElement)) summary.focus();
+    menu.open = false;
+  };
+  menu.addEventListener('toggle', () => {
+    if (menu.open) menu.querySelectorAll('[data-copy-url]').forEach((item) => load(item.dataset.copyUrl).catch(() => {}));
+  });
+  menu.addEventListener('click', (event) => {
+    if (event.target.closest('button, a')) close();
+  });
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+  });
+  document.addEventListener('click', (event) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+}
 
 // ---------------------------------------------------------------------------------------
 // Language tabs, remembered across pages
@@ -317,5 +377,6 @@ if (sidebar) {
 }
 
 enhanceAll();
+document.querySelectorAll('[data-agent]').forEach(setupAgent);
 document.querySelectorAll('[data-tabs]').forEach(setupTabs);
 document.querySelectorAll('[data-try]').forEach(setupTry);

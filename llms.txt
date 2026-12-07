@@ -1,0 +1,30 @@
+# AzanTimes API
+
+> A read-only JSON API for Kerala prayer timetables: Subh (Fajr), sunrise, Dhuhr, Asr, Maghrib and Isha for all 140 Assembly constituencies and 51 regional calendars that masjids follow, for 2020 to 2031. No API key or sign-up is needed.
+
+The base URL is https://api.azantimes.in. Every endpoint is a JSON file fetched with GET. Times are 24-hour and local to Kerala (Asia/Kolkata, UTC+05:30). The whole documentation in one file: https://api.azantimes.in/llms-full.txt
+
+## Getting started
+
+- [Introduction](https://api.azantimes.in/index.md): Free JSON API for Kerala prayer times: timetables for all 140 Assembly constituencies and 51 regional calendars. No API key needed.
+- [Quick start](https://api.azantimes.in/quick-start.md): Show today’s Kerala prayer times in a few lines of JavaScript, Python, Dart or cURL with the free AzanTimes API.
+
+## API reference
+
+- [Overview](https://api.azantimes.in/reference/index.md): Every AzanTimes API endpoint: list timetables, get a timetable, a year, the perpetual table and API information. All GET, all JSON.
+- [List timetables](https://api.azantimes.in/reference/list-timetables.md): List every Kerala prayer timetable in the AzanTimes API, with its district, school, source calendar and coordinates.
+- [Get a timetable](https://api.azantimes.in/reference/get-timetable.md): Get one Kerala prayer timetable from the AzanTimes API: its district, school, source calendar, coordinates and the years available.
+- [Get a year](https://api.azantimes.in/reference/get-year.md): Get a year of Kerala prayer times for one timetable as JSON: Subh, sunrise, Dhuhr, Asr, Maghrib and Isha for every day.
+- [Get the perpetual table](https://api.azantimes.in/reference/get-perpetual.md): Get the 366-day perpetual prayer timetable for a Kerala location from the AzanTimes API. It is valid for any year.
+- [Get API information](https://api.azantimes.in/reference/get-api-information.md): Get AzanTimes API information: prayer keys, available years, links and the data version that tells you when to refresh.
+
+## Guides
+
+- [Response format](https://api.azantimes.in/guides/response-format.md): Every field in an AzanTimes timetable file: location, time zone, credit line and the daily Subh, Dhuhr, Asr, Maghrib and Isha times.
+- [Best practices](https://api.azantimes.in/guides/best-practices.md): How to choose a Kerala prayer timetable, cache year files, keep Kerala time and handle errors with the AzanTimes API.
+
+## Resources
+
+- [Version 1](https://api.azantimes.in/version-1.md): AzanTimes API version 1 endpoints are still supported. See what each one returns and how to move to version 2.
+- [Usage and credit](https://api.azantimes.in/usage-and-credit.md): AzanTimes timetable data is in the public domain under CC0 1.0. Get the credit badge, the brand files and a few friendly requests.
+- [OpenAPI 3.1 spec](https://api.azantimes.in/v2/openapi.json)

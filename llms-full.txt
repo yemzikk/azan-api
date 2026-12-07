@@ -1,0 +1,733 @@
+# AzanTimes API documentation
+
+> Every page of the AzanTimes API documentation in one file, for AI agents and language models. The pages themselves are at https://api.azantimes.in/ and the OpenAPI 3.1 description is at https://api.azantimes.in/v2/openapi.json
+
+# AzanTimes API
+
+Source: https://api.azantimes.in/
+
+A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly constituencies and 51 regional calendars that masjids follow, for every year from 2020 to 2031. No API key or sign-up is needed.
+
+- Base URL: `https://api.azantimes.in`
+- Format: JSON over HTTPS, GET only
+- Authentication: None required
+- Data licence: CC0 1.0, public domain
+- Timetables: 191
+- Assembly constituencies: 140
+- Regional calendars: 51
+- Districts: 14
+- Years: 2020 to 2031
+
+## Authentication
+
+None. Every endpoint is public and read-only, with no API key, token or sign-up. Responses carry these headers:
+
+| Header | What it means for you |
+| --- | --- |
+| `Access-Control-Allow-Origin: *` | Call the API directly from a web page on any site. |
+| `Access-Control-Allow-Methods: GET, HEAD, OPTIONS` | Requests are read-only. |
+| `Content-Type: application/json` | Check it before parsing. A missing file can return an HTML page. |
+
+## Explore the documentation
+
+- [Quick start](https://api.azantimes.in/quick-start): Show today’s prayer times in a few lines of code.
+- [API reference](https://api.azantimes.in/reference/): Five endpoints, each with its own Try it panel.
+- [Response format](https://api.azantimes.in/guides/response-format): Every field in a timetable file.
+- [Best practices](https://api.azantimes.in/guides/best-practices): Choosing a timetable, caching and errors.
+
+---
+
+# Quick start
+
+Source: https://api.azantimes.in/quick-start
+
+Show today’s prayer times in three steps. Every endpoint is a static JSON file, so you can open each one in a browser tab before writing any code.
+
+1. **Pick a timetable**
+   Fetch the list once. Each entry has an `id`, district, school and coordinates.
+   [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables)
+2. **Fetch the year**
+   One file holds every day of the year. It stays the same from day to day, so cache it.
+   [`GET /v2/locations/{id}/timetables/{year}.json`](https://api.azantimes.in/reference/get-year)
+3. **Show today**
+   Find today’s date in Kerala time in `days` and read the six times.
+   `days.find((d) => d.date === today)`
+
+## Example
+
+The same three steps in your language. Each prints Subh and Maghrib for Kuttiady.
+
+### JavaScript example
+
+```js
+const base = 'https://api.azantimes.in';
+const id = 'kuttiady-assembly-constituency';
+
+// Today's date in Kerala, for example '2026-11-23'
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+const res = await fetch(`${base}/v2/locations/${id}/timetables/${today.slice(0, 4)}.json`);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+const { days } = await res.json();
+const times = days.find((day) => day.date === today);
+console.log(times.fajr, times.maghrib);
+```
+
+Output on 23 November 2026: `05:05 18:03`
+
+### Python example
+
+```py
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import requests
+
+base = 'https://api.azantimes.in'
+loc = 'kuttiady-assembly-constituency'
+today = datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()
+
+res = requests.get(f'{base}/v2/locations/{loc}/timetables/{today[:4]}.json', timeout=15)
+res.raise_for_status()
+
+times = next(d for d in res.json()['days'] if d['date'] == today)
+print(times['fajr'], times['maghrib'])
+```
+
+Output on 23 November 2026: `05:05 18:03`
+
+### Dart (Flutter) example
+
+```dart
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+const base = 'https://api.azantimes.in';
+const id = 'kuttiady-assembly-constituency';
+
+// Kerala is UTC+05:30 all year
+final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+final today = now.toIso8601String().substring(0, 10);
+
+final res = await http.get(Uri.parse('$base/v2/locations/$id/timetables/${now.year}.json'));
+if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+
+final days = jsonDecode(res.body)['days'] as List;
+final times = days.firstWhere((d) => d['date'] == today);
+print([times['fajr'], times['maghrib']]);
+```
+
+Output on 23 November 2026: `[05:05, 18:03]`
+
+### cURL example
+
+```sh
+# Every timetable, with its id and district
+curl -s https://api.azantimes.in/v2/locations.json \
+  | jq '.locations[] | {id, name, district}'
+
+# One day from a year file
+curl -s https://api.azantimes.in/v2/locations/kuttiady-assembly-constituency/timetables/2026.json \
+  | jq '.days[] | select(.date == "2026-11-23")'
+```
+
+Output on 23 November 2026: `{ "date": "2026-11-23", "fajr": "05:05", "sunrise": "06:28", … }`
+
+> Use Kerala time to pick the day, not the device’s time zone. Someone travelling abroad still needs the date in Kerala to match the timetable.
+
+---
+
+# API reference
+
+Source: https://api.azantimes.in/reference/
+
+All endpoints use `GET` and return JSON from `https://api.azantimes.in`. Ids are lower case with hyphens. Each endpoint has its own page with a Try it panel.
+
+| Endpoint | Description | Size |
+| --- | --- | --- |
+| [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables) List timetables | Every timetable with its district, school and coordinates | `156 KB` |
+| [`GET /v2/locations/{id}.json`](https://api.azantimes.in/reference/get-timetable) Get a timetable | One timetable, with the years available | `1 KB` |
+| [`GET /v2/locations/{id}/timetables/{year}.json`](https://api.azantimes.in/reference/get-year) Get a year timetable (Most used) | Every day of one calendar year | `43 KB` |
+| [`GET /v2/locations/{id}/timetables/perpetual.json`](https://api.azantimes.in/reference/get-perpetual) Get the perpetual timetable | The 366-day table, valid for any year | `42 KB` |
+| [`GET /v2/index.json`](https://api.azantimes.in/reference/get-api-information) Get API information | Prayer keys, years, links and dataVersion | `1 KB` |
+
+## How the files fit together
+
+Every file carries links to the next, so you can start at the index and follow them.
+
+- `api.azantimes.in/v2/`
+  - `index.json`: About the API
+  - `locations.json`: 191 timetables
+  - `openapi.json`: OpenAPI 3.1
+  - `locations/`
+    - `{id}.json`: One timetable
+    - `{id}/timetables/`
+      - `{year}.json`: One year
+      - `perpetual.json`: Any year
+
+## Path parameters
+
+- `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
+- `year` (integer, required): Calendar year from 2020 to 2031. A new year is added each January.
+
+[Download the OpenAPI 3.1 description](https://api.azantimes.in/v2/openapi.json)
+
+---
+
+# List timetables
+
+Source: https://api.azantimes.in/reference/list-timetables
+
+`GET /v2/locations.json`
+
+Returns every timetable, sorted by name, with its district, school (Shafi’i or Hanafi), source calendar and coordinates. Fetch it once and use the coordinates to suggest the nearest timetable.
+
+## Path parameters
+
+This endpoint takes no parameters.
+
+## Returns
+
+An object with `count`, `dataVersion`, `links` and a `locations` array of 191 entries.
+
+JSON, 156 KB
+
+[Every field is described in Response format](https://api.azantimes.in/guides/response-format)
+
+## Example request
+
+```sh
+curl https://api.azantimes.in/v2/locations.json
+```
+
+## Example response
+
+The `locations` array is shortened here to the first 2 of its 191 entries.
+
+```json
+{
+  "count": 191,
+  "dataVersion": "0ad2bf97751f",
+  "links": {
+    "self": "/v2/locations.json",
+    "location": "/v2/locations/{id}.json"
+  },
+  "locations": [
+    {
+      "id": "adoor-assembly-constituency",
+      "name": "Adoor",
+      "type": "assembly-constituency",
+      "district": "Pathanamthitta",
+      "school": "shafii",
+      "source": {
+        "name": "Dr. Musthafa Darimi Nizami Karippur",
+        "description": "Perpetual prayer timetable for each Assembly constituency in Kerala, prepared with the approval of the Samastha Kerala Islam Matha Vidyabhyasa Board.",
+        "url": "https://www.musthafadarimikaripur.com",
+        "year": null
+      },
+      "coordinates": {
+        "latitude": 9.151,
+        "longitude": 76.737,
+        "basis": "calculation-point"
+      },
+      "legacyId": "Adoor_Assembly_Constituency",
+      "links": {
+        "self": "/v2/locations/adoor-assembly-constituency.json",
+        "timetable": "/v2/locations/adoor-assembly-constituency/timetables/{year}.json",
+        "perpetual": "/v2/locations/adoor-assembly-constituency/timetables/perpetual.json",
+        "dashboard": "https://azantimes.in/adoor-assembly-constituency",
+        "legacy": "/v1/timesheets/Adoor_Assembly_Constituency/year.json"
+      }
+    },
+    {
+      "id": "alappuzha-assembly-constituency",
+      "name": "Alappuzha",
+      "type": "assembly-constituency",
+      "district": "Alappuzha",
+      "school": "shafii",
+      "source": {
+        "name": "Dr. Musthafa Darimi Nizami Karippur",
+        "description": "Perpetual prayer timetable for each Assembly constituency in Kerala, prepared with the approval of the Samastha Kerala Islam Matha Vidyabhyasa Board.",
+        "url": "https://www.musthafadarimikaripur.com",
+        "year": null
+      },
+      "coordinates": {
+        "latitude": 9.501,
+        "longitude": 76.341,
+        "basis": "calculation-point"
+      },
+      "legacyId": "Alappuzha_Assembly_Constituency",
+      "links": {
+        "self": "/v2/locations/alappuzha-assembly-constituency.json",
+        "timetable": "/v2/locations/alappuzha-assembly-constituency/timetables/{year}.json",
+        "perpetual": "/v2/locations/alappuzha-assembly-constituency/timetables/perpetual.json",
+        "dashboard": "https://azantimes.in/alappuzha-assembly-constituency",
+        "legacy": "/v1/timesheets/Alappuzha_Assembly_Constituency/year.json"
+      }
+    }
+  ]
+}
+```
+
+---
+
+# Get a timetable
+
+Source: https://api.azantimes.in/reference/get-timetable
+
+`GET /v2/locations/{id}.json`
+
+Returns one timetable with its district, school, source calendar, coordinates and the years available.
+
+## Path parameters
+
+- `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
+
+## Returns
+
+A location object, with links to its year files, its perpetual file and its page on the prayer dashboard.
+
+JSON, 1 KB
+
+[Every field is described in Response format](https://api.azantimes.in/guides/response-format)
+
+## Example request
+
+```sh
+curl https://api.azantimes.in/v2/locations/kuttiady-assembly-constituency.json
+```
+
+## Example response
+
+```json
+{
+  "id": "kuttiady-assembly-constituency",
+  "name": "Kuttiady",
+  "type": "assembly-constituency",
+  "district": "Kozhikode",
+  "school": "shafii",
+  "source": {
+    "name": "Dr. Musthafa Darimi Nizami Karippur",
+    "description": "Perpetual prayer timetable for each Assembly constituency in Kerala, prepared with the approval of the Samastha Kerala Islam Matha Vidyabhyasa Board.",
+    "url": "https://www.musthafadarimikaripur.com",
+    "year": null
+  },
+  "coordinates": {
+    "latitude": 11.659,
+    "longitude": 75.757,
+    "basis": "calculation-point"
+  },
+  "legacyId": "Kuttiady_Assembly_Constituency",
+  "links": {
+    "self": "/v2/locations/kuttiady-assembly-constituency.json",
+    "timetable": "/v2/locations/kuttiady-assembly-constituency/timetables/{year}.json",
+    "perpetual": "/v2/locations/kuttiady-assembly-constituency/timetables/perpetual.json",
+    "dashboard": "https://azantimes.in/kuttiady-assembly-constituency",
+    "legacy": "/v1/timesheets/Kuttiady_Assembly_Constituency/year.json"
+  },
+  "years": {
+    "first": 2020,
+    "last": 2031
+  }
+}
+```
+
+---
+
+# Get a year timetable
+
+Source: https://api.azantimes.in/reference/get-year
+
+`GET /v2/locations/{id}/timetables/{year}.json`
+
+Returns every day of one calendar year, 1 January to 31 December. Dates are ISO 8601 and times are 24-hour. A year file does not change from day to day, so you can cache it.
+
+## Path parameters
+
+- `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
+- `year` (integer, required): Calendar year from 2020 to 2031. A new year is added each January.
+
+## Returns
+
+A timetable object with `location`, `timeZone`, `utcOffset`, `attribution`, `year`, `links` and `days`, with 365 entries or 366 in a leap year.
+
+JSON, 43 KB
+
+[Every field is described in Response format](https://api.azantimes.in/guides/response-format)
+
+## Example request
+
+```sh
+curl https://api.azantimes.in/v2/locations/kuttiady-assembly-constituency/timetables/2026.json
+```
+
+## Example response
+
+The `days` array is shortened here to the first 2 of its 365 entries.
+
+```json
+{
+  "location": {
+    "id": "kuttiady-assembly-constituency",
+    "name": "Kuttiady",
+    "type": "assembly-constituency",
+    "district": "Kozhikode",
+    "school": "shafii",
+    "source": "Dr. Musthafa Darimi Nizami Karippur"
+  },
+  "timeZone": "Asia/Kolkata",
+  "utcOffset": "+05:30",
+  "attribution": "Prayer times: AzanTimes (azantimes.in). Timetable: Dr. Musthafa Darimi Nizami Karippur.",
+  "year": 2026,
+  "links": {
+    "self": "/v2/locations/kuttiady-assembly-constituency/timetables/2026.json",
+    "location": "/v2/locations/kuttiady-assembly-constituency.json",
+    "previous": "/v2/locations/kuttiady-assembly-constituency/timetables/2025.json",
+    "next": "/v2/locations/kuttiady-assembly-constituency/timetables/2027.json"
+  },
+  "days": [
+    {
+      "date": "2026-01-01",
+      "fajr": "05:23",
+      "sunrise": "06:47",
+      "dhuhr": "12:34",
+      "asr": "15:50",
+      "maghrib": "18:18",
+      "isha": "19:32"
+    },
+    {
+      "date": "2026-01-02",
+      "fajr": "05:24",
+      "sunrise": "06:47",
+      "dhuhr": "12:34",
+      "asr": "15:51",
+      "maghrib": "18:18",
+      "isha": "19:32"
+    }
+  ]
+}
+```
+
+---
+
+# Get the perpetual timetable
+
+Source: https://api.azantimes.in/reference/get-perpetual
+
+`GET /v2/locations/{id}/timetables/perpetual.json`
+
+Returns the 366-day table the timetable is based on, including 29 February. It is valid for any year; skip 29 February outside leap years.
+
+## Path parameters
+
+- `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
+
+## Returns
+
+A timetable object whose `days` use `month` and `day` instead of `date`.
+
+JSON, 42 KB
+
+[Every field is described in Response format](https://api.azantimes.in/guides/response-format)
+
+## Example request
+
+```sh
+curl https://api.azantimes.in/v2/locations/kuttiady-assembly-constituency/timetables/perpetual.json
+```
+
+## Example response
+
+The `days` array is shortened here to the first 2 of its 366 entries.
+
+```json
+{
+  "location": {
+    "id": "kuttiady-assembly-constituency",
+    "name": "Kuttiady",
+    "type": "assembly-constituency",
+    "district": "Kozhikode",
+    "school": "shafii",
+    "source": "Dr. Musthafa Darimi Nizami Karippur"
+  },
+  "timeZone": "Asia/Kolkata",
+  "utcOffset": "+05:30",
+  "attribution": "Prayer times: AzanTimes (azantimes.in). Timetable: Dr. Musthafa Darimi Nizami Karippur.",
+  "links": {
+    "self": "/v2/locations/kuttiady-assembly-constituency/timetables/perpetual.json",
+    "location": "/v2/locations/kuttiady-assembly-constituency.json"
+  },
+  "days": [
+    {
+      "month": 1,
+      "day": 1,
+      "fajr": "05:23",
+      "sunrise": "06:47",
+      "dhuhr": "12:34",
+      "asr": "15:50",
+      "maghrib": "18:18",
+      "isha": "19:32"
+    },
+    {
+      "month": 1,
+      "day": 2,
+      "fajr": "05:24",
+      "sunrise": "06:47",
+      "dhuhr": "12:34",
+      "asr": "15:51",
+      "maghrib": "18:18",
+      "isha": "19:32"
+    }
+  ]
+}
+```
+
+---
+
+# Get API information
+
+Source: https://api.azantimes.in/reference/get-api-information
+
+`GET /v2/index.json`
+
+Returns the prayer keys, available years, links and a `dataVersion` that changes whenever a timetable is corrected or added. Check it to know when to refresh cached files.
+
+## Path parameters
+
+This endpoint takes no parameters.
+
+## Returns
+
+An API information object.
+
+JSON, 1 KB
+
+[Every field is described in Response format](https://api.azantimes.in/guides/response-format)
+
+## Example request
+
+```sh
+curl https://api.azantimes.in/v2/index.json
+```
+
+## Example response
+
+```json
+{
+  "name": "AzanTimes prayer times API",
+  "version": "2",
+  "dataVersion": "0ad2bf97751f",
+  "timeZone": "Asia/Kolkata",
+  "utcOffset": "+05:30",
+  "years": {
+    "first": 2020,
+    "last": 2031
+  },
+  "locationCount": 191,
+  "prayers": [
+    {
+      "key": "fajr",
+      "name": "Fajr",
+      "alsoKnownAs": [
+        "Subh"
+      ],
+      "v1": "subh",
+      "kind": "prayer"
+    },
+    {
+      "key": "sunrise",
+      "name": "Sunrise",
+      "alsoKnownAs": [
+        "Shuruq"
+      ],
+      "v1": "sunrise",
+      "kind": "sun"
+    },
+    {
+      "key": "dhuhr",
+      "name": "Dhuhr",
+      "alsoKnownAs": [
+        "Zuhr",
+        "Luhr"
+      ],
+      "v1": "duhr",
+      "kind": "prayer"
+    },
+    {
+      "key": "asr",
+      "name": "Asr",
+      "alsoKnownAs": [
+        "Asar"
+      ],
+      "v1": "asar",
+      "kind": "prayer"
+    },
+    {
+      "key": "maghrib",
+      "name": "Maghrib",
+      "alsoKnownAs": [],
+      "v1": "maghrib",
+      "kind": "prayer"
+    },
+    {
+      "key": "isha",
+      "name": "Isha",
+      "alsoKnownAs": [],
+      "v1": "isha",
+      "kind": "prayer"
+    }
+  ],
+  "links": {
+    "locations": "/v2/locations.json",
+    "location": "/v2/locations/{id}.json",
+    "timetable": "/v2/locations/{id}/timetables/{year}.json",
+    "perpetual": "/v2/locations/{id}/timetables/perpetual.json",
+    "openapi": "/v2/openapi.json",
+    "documentation": "https://api.azantimes.in/",
+    "legacy": "/v1/timesheets/index.json"
+  },
+  "licence": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "Prayer times: AzanTimes (azantimes.in)"
+  }
+}
+```
+
+---
+
+# Response format
+
+Source: https://api.azantimes.in/guides/response-format
+
+Each timetable file starts with the location, the time zone and a suggested credit line, followed by `days`. Times mark the start of each prayer in 24-hour form, local to Kerala.
+
+## File fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `location` | `object` | id, name, type, district, school and source |
+| `timeZone` | `string` | Always `Asia/Kolkata` |
+| `utcOffset` | `string` | Always `+05:30` |
+| `attribution` | `string` | A suggested credit line |
+| `year` | `integer` | The calendar year. Year files only. |
+| `links` | `object` | self, location, and the previous and next year |
+| `days` | `array` | One entry per day, described below |
+
+## Day fields
+
+| Field | Type | Description | Example |
+| --- | --- | --- | --- |
+| `date` | `string` | ISO 8601 date. Perpetual files use `month` and `day` instead. | `2026-11-23` |
+| `fajr` | `string` | Subh (Fajr) | `05:05` |
+| `sunrise` | `string` | Sunrise, when Subh time ends | `06:28` |
+| `dhuhr` | `string` | Dhuhr, also called Zuhr or Luhr | `12:17` |
+| `asr` | `string` | Asr. Hanafi timetables give a later time. | `15:34` |
+| `maghrib` | `string` | Maghrib | `18:03` |
+| `isha` | `string` | Isha | `19:16` |
+
+Examples are from the Kuttiady timetable for 23 November 2026.
+
+> **Shafi’i and Hanafi timetables.** Most timetables follow the Shafi’i school; 14 follow the Hanafi school and give a later Asr. On 23 November 2026, the Albusthan Thiruvananthapuram timetables give Asr at **15:34** (Shafi’i) and **16:26** (Hanafi). Read `school` on each location and show it, so people can pick the one their masjid follows.
+
+---
+
+# Best practices
+
+Source: https://api.azantimes.in/guides/best-practices
+
+How to choose a timetable, keep data fresh and handle errors, so the times people see match the calendar their masjid follows.
+
+## Choose the right timetable
+
+Some places have more than one calendar. Suggest the nearest from `coordinates`, and let people pick the one their masjid follows.
+
+## Cache a year, refresh on change
+
+Store the year file and look up each date locally. Fetch it again when `dataVersion` in `index.json` changes.
+
+## Keep Kerala time
+
+Times are local to Kerala (UTC+05:30). Do not convert them to the device’s time zone. For jama‘ah times, people should check with their masjid.
+
+## Show the source calendar
+
+Display `location.source` beside the times. People look for the calendar they follow, and it credits those who prepared it.
+
+## Errors
+
+Check the HTTP status and the `Content-Type` header before parsing, and keep a helpful message on screen when a file is unavailable.
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `200 OK` | The file exists. | Read the JSON. |
+| `404 Not Found` | The id or year does not exist. | Check the id in `locations.json` and the years in `index.json`. |
+
+---
+
+# Version 1
+
+Source: https://api.azantimes.in/version-1
+
+Supported
+
+Existing integrations keep working unchanged and receive the same corrections and new timetables as version 2. New projects should use version 2.
+
+## Endpoints
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /v1/timesheets/index.json` | Timetable names |
+| `GET /v1/timesheets/{location}/today.json` | The day the data was built |
+| `GET /v1/timesheets/{location}/month.json` | That month |
+| `GET /v1/timesheets/{location}/year.json` | That year |
+| `GET /v1/timesheets/{location}/all.json` | All records |
+
+## Moving to version 2
+
+Each location in `locations.json` lists its version 1 name as `legacyId`, so you can map existing settings.
+
+| Version 1 | Version 2 | Change |
+| --- | --- | --- |
+| `Kollam_Assembly_Constituency` | `kollam-assembly-constituency` | Lower case with hyphens |
+| `01-10-2026` | `2026-10-01` | ISO 8601 date |
+| `subh, duhr, asar` | `fajr, dhuhr, asr` | Common English keys |
+| `4:58 AM` | `04:58` | 24-hour time |
+| `year.json` | `2026.json` | Named years that never change meaning |
+
+---
+
+# Usage and credit
+
+Source: https://api.azantimes.in/usage-and-credit
+
+The timetable data is in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Use it in your app, website, masjid display or bot. Credit is not required. A small credit with a link helps people check the times against the calendar they follow, and helps correct times reach more people.
+
+## Credit badge
+
+![Prayer times by AzanTimes](https://api.azantimes.in/brand/azantimes-credit.svg)
+
+![Prayer times by AzanTimes, for dark backgrounds](https://api.azantimes.in/brand/azantimes-credit-light.svg)
+
+```html
+<a href="https://azantimes.in/">
+  <img src="https://azantimes.in/brand/azantimes-credit.svg"
+       alt="Prayer times by AzanTimes" height="28">
+</a>
+```
+
+On a dark background, use `azantimes-credit-light.svg`. Where a badge does not fit, a line of text works: **Prayer times: AzanTimes (azantimes.in)**
+
+## A few requests
+
+- Show the calendar’s name beside the times. It credits those who prepared it.
+- Please keep the logo’s letters and colours as they are, so people recognise them.
+- Keep your own app name, and present AzanTimes as the source of the times.
+- Tell us what you built at [developers@azantimes.in](mailto:developers@azantimes.in?subject=Built%20with%20AzanTimes). We can also let you know about changes to the API.
+
+## Brand files
+
+- Wordmark: [SVG](https://api.azantimes.in/brand/azantimes-wordmark.svg) · [For dark backgrounds](https://api.azantimes.in/brand/azantimes-wordmark-light.svg)
+- Logo: [SVG](https://api.azantimes.in/brand/azantimes-logo.svg) · [For dark backgrounds](https://api.azantimes.in/brand/azantimes-logo-light.svg)
+- App icon: [SVG](https://api.azantimes.in/brand/azantimes-mark.svg)
+- Credit badge: [SVG](https://api.azantimes.in/brand/azantimes-credit.svg) · [For dark backgrounds](https://api.azantimes.in/brand/azantimes-credit-light.svg)
