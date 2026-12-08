@@ -16,7 +16,7 @@
     @media(max-width:300px){body{padding:6px}.widget-header{padding:11px 12px 0}.location{padding:11px 12px}.location h1{font-size:13px}.prayer{padding:12px}.prayer-name{font-size:26px}.prayer-time{font-size:14px}.prayer-top{font-size:7px}.countdown{font-size:9px}.widget-footer{padding:0 12px 11px}.message{margin-left:12px;margin-right:12px}}
     @media(max-height:210px){body{padding:4px;align-items:start}.widget-header{padding-top:8px}.location{padding-top:7px;padding-bottom:8px}.location p,.widget-footer{display:none}.prayer{padding:10px 13px;margin-bottom:6px}.prayer-main{margin-top:5px}.prayer-name{font-size:26px}.prayer-date{margin-top:4px}.message{margin-bottom:9px}.error{padding-top:9px;padding-bottom:9px}}
   </style>
-  <script defer src="./js/beat.js?v=c349e617ed5e"></script>
+  <script defer src="./js/beat.js?v=15189d2833e4"></script>
 </head>
 <body>
   <main class="widget" id="widget" aria-busy="true">
@@ -97,7 +97,7 @@
       const timeout = setTimeout(() => { timedOut = true; requestController.abort(); }, 15000);
       try {
         if (!locationId) throw new Error('Add a timetable identifier to this widget’s URL, for example ?q=Ernakulam_Shafi.');
-        helpers ??= await import('./js/prayer-data.js?v=c349e617ed5e');
+        helpers ??= await import('./js/prayer-data.js?v=15189d2833e4');
         if (currentVersion !== version) return;
         const label = helpers.humanizeLocation(locationId);
         $('location-name').textContent = label;

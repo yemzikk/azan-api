@@ -619,7 +619,15 @@ const insightsStore = (() => {
 // database is anything with the D1 interface: the real binding, or the Node SQLite adapter
 // in scripts/insights-dev-db.mjs for tests and the preview server.
 
-const INSIGHTS_SCHEMA_VERSION = 1;
+const INSIGHTS_SCHEMA_VERSION = 2;
+/**
+ * Changes to tables that already exist, in order: MIGRATIONS[0] takes version 1 to 2, and so
+ * on. INSIGHTS_SCHEMA always creates version 1; a new database then runs every migration.
+ */
+const MIGRATIONS = [
+  // 2: the IP address of each visit and API call (see the privacy policy).
+  ['ALTER TABLE sessions ADD COLUMN ip TEXT', 'ALTER TABLE api_calls ADD COLUMN ip TEXT'],
+];
 const IST_OFFSET_MS = 19800000;
 const DAY_MS = 86400000;
 /** A finished day is summarised this long after midnight, so late engagement reports land. */
@@ -829,12 +837,31 @@ const ready = new WeakMap();
 /** Create the tables once per database object (each worker instance checks once). */
 function ensureSchema(db) {
   if (!ready.has(db)) {
-    const statements = INSIGHTS_SCHEMA.map((sql) => db.prepare(sql));
-    statements.push(db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?1)`).bind(String(INSIGHTS_SCHEMA_VERSION)));
-    const pending = db.batch(statements).catch((error) => { ready.delete(db); throw error; });
+    const pending = (async () => {
+      const statements = INSIGHTS_SCHEMA.map((sql) => db.prepare(sql));
+      statements.push(db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1')"));
+      await db.batch(statements);
+      await migrate(db);
+    })().catch((error) => { ready.delete(db); throw error; });
     ready.set(db, pending);
   }
   return ready.get(db);
+}
+
+const schemaVersion = async (db) => Number(await db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").first('value')) || 1;
+async function migrate(db) {
+  for (let version = await schemaVersion(db); version < INSIGHTS_SCHEMA_VERSION; version += 1) {
+    try {
+      // One batch: the change and the new version number are written together, or neither.
+      await db.batch([
+        ...MIGRATIONS[version - 1].map((sql) => db.prepare(sql)),
+        db.prepare("UPDATE meta SET value = ?1 WHERE key = 'schema_version'").bind(String(version + 1)),
+      ]);
+    } catch (error) {
+      // Another worker instance may have made the same change a moment earlier.
+      if ((await schemaVersion(db)) <= version) throw error;
+    }
+  }
 }
 
 /**
@@ -873,7 +900,7 @@ function normalizeBeacon(body, context) {
           channel: classifyChannel({ referrerHost: referrer.host, site, utmSource, utmMedium, app, browser: agent.browser }),
           utmSource, utmMedium, utmCampaign: clip(item.uc, 120).toLowerCase(),
           country: clip(context.country, 8), region: clip(context.region, 80), city: clip(context.city, 80),
-          network: clip(context.network, 80), ...agent,
+          network: clip(context.network, 80), ip: clip(context.ip, 45), ...agent,
           screen: /^\d{2,5}x\d{2,5}$/.test(item.scr ?? '') ? item.scr : '',
           lang: clip(item.lang, 20).toLowerCase(), app: app ? 1 : 0,
         },
@@ -909,14 +936,14 @@ async function writeBeacon(db, beacon) {
       // created their visitor row (the row's first time is this page view's time).
       db.prepare(`INSERT INTO sessions (id, site, visitor_id, start_ts, end_ts, new_visitor, entry_path, exit_path, exit_ts, pageviews,
           referrer_host, referrer_path, channel, utm_source, utm_medium, utm_campaign, country, region, city, network,
-          device, os, browser, screen, lang, app)
+          device, os, browser, screen, lang, app, ip)
         VALUES (?1, ?2, ?3, ?4, ?4, COALESCE((SELECT first_ts = ?4 FROM visitors WHERE id = ?3), 0), ?5, ?5, ?4, 1,
-          ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
+          ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
         ON CONFLICT (id) DO UPDATE SET pageviews = pageviews + 1, end_ts = MAX(end_ts, excluded.end_ts),
           exit_path = CASE WHEN excluded.exit_ts >= exit_ts THEN excluded.exit_path ELSE exit_path END,
-          exit_ts = MAX(exit_ts, excluded.exit_ts)`)
+          exit_ts = MAX(exit_ts, excluded.exit_ts), ip = COALESCE(ip, excluded.ip)`)
         .bind(sid, pv.site, vid, pv.ts, pv.path, s.referrerHost, s.referrerPath, s.channel, s.utmSource, s.utmMedium, s.utmCampaign,
-          s.country, s.region, s.city, s.network, s.device, s.os, s.browser, s.screen, s.lang, s.app),
+          s.country, s.region, s.city, s.network, s.device, s.os, s.browser, s.screen, s.lang, s.app, s.ip),
       db.prepare(`INSERT OR IGNORE INTO pageviews (id, session_id, visitor_id, site, ts, path, title, resumed)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`).bind(pv.id, sid, vid, pv.site, pv.ts, pv.path, pv.title, pv.resumed),
     );
@@ -962,7 +989,7 @@ function apiClient(ua = '') {
 }
 
 /** One call, ready to store. `caller` is already a daily one-way code. */
-function normalizeApiCall({ endpoint, httpMethod, status, errorCode = '', timetable = '', url, origin = '', userAgent = '', caller = '', cf = {}, now }) {
+function normalizeApiCall({ endpoint, httpMethod, status, errorCode = '', timetable = '', url, origin = '', userAgent = '', caller = '', ip = '', cf = {}, now }) {
   let params = new URLSearchParams();
   try { params = new URL(url).searchParams; } catch { /* No parameters. */ }
   return {
@@ -970,22 +997,22 @@ function normalizeApiCall({ endpoint, httpMethod, status, errorCode = '', timeta
     error: clip(errorCode, 60), caller: clip(caller, 40), client: apiClient(userAgent), origin: parseReferrer(origin).host,
     country: clip(cf.country, 8), region: clip(cf.region, 80), city: clip(cf.city, 80), network: clip(cf.asOrganization, 80),
     mode: clip(params.get('mode') ?? '', 20).toLowerCase(), method: clip(params.get('method') ?? '', 40).toLowerCase(),
-    hasDate: params.has('date') ? 1 : 0, timetable: clip(timetable, 80),
+    hasDate: params.has('date') ? 1 : 0, timetable: clip(timetable, 80), ip: clip(ip, 45),
   };
 }
 
 async function writeApiCall(db, call) {
   await ensureSchema(db);
-  await db.prepare(`INSERT OR IGNORE INTO api_calls (id, ts, endpoint, http_method, status, error, caller, client, origin, country, region, city, network, mode, method, has_date, timetable)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)`)
+  await db.prepare(`INSERT OR IGNORE INTO api_calls (id, ts, endpoint, http_method, status, error, caller, client, origin, country, region, city, network, mode, method, has_date, timetable, ip)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)`)
     .bind(call.id, call.ts, call.endpoint, call.httpMethod, call.status, call.error, call.caller, call.client, call.origin,
-      call.country, call.region, call.city, call.network, call.mode, call.method, call.hasDate, call.timetable).run();
+      call.country, call.region, call.city, call.network, call.mode, call.method, call.hasDate, call.timetable, call.ip).run();
 }
 
 /** The latest calls, newest first. */
 async function recentApiCalls(db, { now = Date.now(), limit = 60 } = {}) {
   await ensureSchema(db);
-  const { results } = await db.prepare(`SELECT ts, endpoint, http_method, status, error, client, origin, country, region, city, network, mode, method, has_date, timetable
+  const { results } = await db.prepare(`SELECT ts, endpoint, http_method, status, error, client, origin, country, region, city, network, mode, method, has_date, timetable, ip
     FROM api_calls WHERE ts > ?1 ORDER BY ts DESC LIMIT ?2`).bind(now - 7 * DAY_MS, limit).all();
   return results;
 }
@@ -1035,6 +1062,7 @@ const API_DIMS = {
   api_method: "CASE WHEN status < 400 AND method = '' THEN '(default)' ELSE method END",
   api_date: "CASE has_date WHEN 1 THEN 'Chosen date' ELSE 'Today (no date)' END",
   api_timetable: 'timetable',
+  api_ip: 'ip',
   api_hour: `printf('%02d', ((ts + ${IST_OFFSET_MS}) % ${DAY_MS}) / 3600000)`,
 };
 
@@ -1322,10 +1350,10 @@ async function retention(db, { weeks = 8, sites = INSIGHTS_SITES, now = Date.now
 }
 
 const EXPORT_TABLES = {
-  sessions: { time: 'start_ts', columns: 'id, site, visitor_id, start_ts, end_ts, new_visitor, entry_path, exit_path, pageviews, events, interactions, engaged_ms, referrer_host, referrer_path, channel, utm_source, utm_medium, utm_campaign, country, region, city, network, device, os, browser, screen, lang, app' },
+  sessions: { time: 'start_ts', columns: 'id, site, visitor_id, start_ts, end_ts, new_visitor, entry_path, exit_path, pageviews, events, interactions, engaged_ms, referrer_host, referrer_path, channel, utm_source, utm_medium, utm_campaign, country, region, city, network, device, os, browser, screen, lang, app, ip' },
   pageviews: { time: 'ts', columns: 'id, session_id, visitor_id, site, ts, path, title, engaged_ms, scroll, resumed' },
   events: { time: 'ts', columns: 'id, session_id, visitor_id, pageview_id, site, ts, name, label, value, path' },
-  api_calls: { time: 'ts', columns: 'id, ts, endpoint, http_method, status, error, caller, client, origin, country, region, city, network, mode, method, has_date, timetable' },
+  api_calls: { time: 'ts', columns: 'id, ts, endpoint, http_method, status, error, caller, client, origin, country, region, city, network, mode, method, has_date, timetable, ip' },
 };
 
 /** Raw rows of one table for [from, to], as CSV, for keeping or analysing elsewhere. */
@@ -1423,6 +1451,7 @@ function createInsightsHandler({ store, now = () => Date.now(), origins = store.
     const beacon = store.normalizeBeacon(body, {
       site, userAgent, now: time, mobileHint: mobile === '?1' ? true : mobile === '?0' ? false : null,
       country: cf.country, region: cf.region, city: cf.city, network: cf.asOrganization,
+      ip: request.headers.get('CF-Connecting-IP') ?? '',
     });
     if (!beacon) return empty();
     const work = (async () => {
@@ -1520,10 +1549,10 @@ function createInsightsHandler({ store, now = () => Date.now(), origins = store.
 
 /**
  * Records one answered call to an API address that runs code (the calculated-times
- * endpoint), after the answer is sent. It never changes or delays the answer. The caller is
- * kept as a one-way code of the address and user agent, salted with the secret token and
- * the day, so calls can be told apart within a day but never traced to a person or across
- * days. The coordinates asked about are not stored.
+ * endpoint), after the answer is sent. It never changes or delays the answer. The IP address
+ * is kept, so abuse can be found and blocked; `caller` is a code of the address and user
+ * agent that changes every day, for counting different callers per day. The coordinates
+ * asked about are not stored.
  */
 function createApiRecorder({ store, now = () => Date.now(), log = console } = {}) {
   async function callerCode(request, env, time) {
@@ -1557,7 +1586,7 @@ function createApiRecorder({ store, now = () => Date.now(), log = console } = {}
           endpoint: endpoint || url.pathname.replace(/\/$/, ''), httpMethod: request.method, status: response.status,
           errorCode: String(errorCode), timetable: String(timetable), url: request.url,
           origin: request.headers.get('Origin') || request.headers.get('Referer') || '',
-          userAgent: request.headers.get('User-Agent') ?? '', caller, cf: request.cf ?? {}, now: time,
+          userAgent: request.headers.get('User-Agent') ?? '', caller, ip: request.headers.get('CF-Connecting-IP') ?? '', cf: request.cf ?? {}, now: time,
         }));
       })().catch((error) => log.error('insights: could not record an API call', error));
       if (ctx?.waitUntil) ctx.waitUntil(work);

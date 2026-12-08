@@ -1,4 +1,4 @@
-@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=c349e617ed5e) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=15189d2833e4) format("woff2");font-weight:200 800;font-display:swap}
 :root{
   color-scheme:light;
   --bg:#f7f6f2;--surface:#fff;--surface-2:#f1f3ee;--brand:#173b33;--text:#1d2823;--muted:#5d6a64;--line:#e2e6de;--grid:#eceee9;
@@ -117,3 +117,4 @@ tr.clickable:hover td{background:var(--surface-2)}
 .facts dt{color:var(--muted);font-size:12px}.facts dd{margin:0}
 .actions-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media (max-width:640px){.kpi .value{font-size:23px}.shell{padding:12px 10px 40px}.card{padding:14px}}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85em;white-space:nowrap}
