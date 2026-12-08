@@ -1038,47 +1038,73 @@ const API_DIMS = {
   api_hour: `printf('%02d', ((ts + ${IST_OFFSET_MS}) % ${DAY_MS}) / 3600000)`,
 };
 
+/** D1 accepts at most 5 terms in one compound SELECT; the summary is split to stay below. */
+const TERMS_PER_STATEMENT = 4;
+
 /**
- * One statement that summarises [start, end) by site: every session breakdown, pages,
- * events and their labels, speed (p75) and the day's active-user counts.
- * Parameters: ?1 start (ms), ?2 end (ms), ?3 day, ?4 day - 6, ?5 day - 29.
+ * The statements that summarise [start, end) by site: every session breakdown, pages,
+ * events and their labels, speed (p75), API calls and the day's active-user counts. Each
+ * returns rows of ROLLUP_COLUMNS. Parameters: ?1 start (ms), ?2 end (ms), ?3 day,
+ * ?4 day - 6, ?5 day - 29 (bind them with rollupParams).
  */
-function rollupSelectSQL() {
+function rollupSelectSQLs() {
   const bounce = `(pageviews <= 1 AND interactions = 0 AND engaged_ms < ${BOUNCE_ENGAGED_MS})`;
-  const sessionParts = Object.entries(SESSION_DIMS).map(([dim, expression]) => `SELECT site, '${dim}' AS dim, COALESCE(${expression}, '') AS key,
+  const sources = {
+    s: 's AS (SELECT * FROM sessions WHERE start_ts >= ?1 AND start_ts < ?2)',
+    p: 'p AS (SELECT * FROM pageviews WHERE ts >= ?1 AND ts < ?2)',
+    e: "e AS (SELECT * FROM events WHERE ts >= ?1 AND ts < ?2 AND name <> 'vital')",
+    v: `v AS (SELECT site, label, value, ROW_NUMBER() OVER (PARTITION BY site, label ORDER BY value) AS rn,
+      COUNT(*) OVER (PARTITION BY site, label) AS n
+    FROM events WHERE ts >= ?1 AND ts < ?2 AND name = 'vital' AND value IS NOT NULL)`,
+    a: 'a AS (SELECT * FROM api_calls WHERE ts >= ?1 AND ts < ?2)',
+  };
+  const terms = [
+    ...Object.entries(SESSION_DIMS).map(([dim, expression]) => ['s', `SELECT site, '${dim}' AS dim, COALESCE(${expression}, '') AS key,
       COUNT(*) AS sessions, SUM(pageviews) AS pageviews, COUNT(DISTINCT visitor_id) AS visitors,
       SUM(${bounce}) AS bounces, SUM(engaged_ms) AS engaged_ms, NULL AS value
-    FROM s GROUP BY site, key`);
-  return `WITH s AS (SELECT * FROM sessions WHERE start_ts >= ?1 AND start_ts < ?2),
-  p AS (SELECT * FROM pageviews WHERE ts >= ?1 AND ts < ?2),
-  e AS (SELECT * FROM events WHERE ts >= ?1 AND ts < ?2 AND name <> 'vital'),
-  v AS (SELECT site, label, value, ROW_NUMBER() OVER (PARTITION BY site, label ORDER BY value) AS rn,
-      COUNT(*) OVER (PARTITION BY site, label) AS n
-    FROM events WHERE ts >= ?1 AND ts < ?2 AND name = 'vital' AND value IS NOT NULL),
-  a AS (SELECT * FROM api_calls WHERE ts >= ?1 AND ts < ?2)
-  ${sessionParts.join('\n  UNION ALL ')}
-  ${Object.entries(API_DIMS).map(([dim, expression]) => `UNION ALL SELECT '${API_CALLS_SITE}', '${dim}', COALESCE(${expression}, '') AS key,
-      COUNT(*), COUNT(*), COUNT(DISTINCT caller), SUM(status >= 400), 0, NULL FROM a GROUP BY key`).join('\n  ')}
-  UNION ALL SELECT site, 'page', path, COUNT(DISTINCT session_id), COUNT(*), COUNT(DISTINCT visitor_id), 0, SUM(engaged_ms), SUM(scroll) FROM p GROUP BY site, path
-  UNION ALL SELECT site, 'page_hour', printf('%02d', ((ts + ${IST_OFFSET_MS}) % ${DAY_MS}) / 3600000), COUNT(DISTINCT session_id), COUNT(*), COUNT(DISTINCT visitor_id), 0, SUM(engaged_ms), NULL FROM p GROUP BY site, 3
-  UNION ALL SELECT site, 'event', name, COUNT(DISTINCT session_id), COUNT(*), COUNT(DISTINCT visitor_id), 0, 0, SUM(value) FROM e GROUP BY site, name
-  UNION ALL SELECT site, 'event:' || name, COALESCE(label, ''), COUNT(DISTINCT session_id), COUNT(*), COUNT(DISTINCT visitor_id), 0, 0, SUM(value) FROM e GROUP BY site, name, COALESCE(label, '')
-  UNION ALL SELECT site, 'vital', label, 0, n, 0, 0, 0, value FROM v WHERE rn = (3 * n + 3) / 4
-  UNION ALL SELECT site, 'users', 'dau', 0, 0, COUNT(*), 0, 0, NULL FROM visitor_days WHERE day = ?3 GROUP BY site
-  UNION ALL SELECT site, 'users', 'wau', 0, 0, COUNT(DISTINCT visitor_id), 0, 0, NULL FROM visitor_days WHERE day BETWEEN ?4 AND ?3 GROUP BY site
-  UNION ALL SELECT site, 'users', 'mau', 0, 0, COUNT(DISTINCT visitor_id), 0, 0, NULL FROM visitor_days WHERE day BETWEEN ?5 AND ?3 GROUP BY site
-  UNION ALL SELECT site, 'users', 'new', 0, 0, COUNT(*), 0, 0, NULL FROM visitors WHERE first_day = ?3 GROUP BY site`;
+    FROM s GROUP BY site, key`]),
+    ...Object.entries(API_DIMS).map(([dim, expression]) => ['a', `SELECT '${API_CALLS_SITE}' AS site, '${dim}' AS dim, COALESCE(${expression}, '') AS key,
+      COUNT(*) AS sessions, COUNT(*) AS pageviews, COUNT(DISTINCT caller) AS visitors, SUM(status >= 400) AS bounces, 0 AS engaged_ms, NULL AS value FROM a GROUP BY key`]),
+    ['p', "SELECT site, 'page' AS dim, path AS key, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS pageviews, COUNT(DISTINCT visitor_id) AS visitors, 0 AS bounces, SUM(engaged_ms) AS engaged_ms, SUM(scroll) AS value FROM p GROUP BY site, path"],
+    ['p', `SELECT site, 'page_hour' AS dim, printf('%02d', ((ts + ${IST_OFFSET_MS}) % ${DAY_MS}) / 3600000) AS key, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS pageviews, COUNT(DISTINCT visitor_id) AS visitors, 0 AS bounces, SUM(engaged_ms) AS engaged_ms, NULL AS value FROM p GROUP BY site, 3`],
+    ['e', "SELECT site, 'event' AS dim, name AS key, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS pageviews, COUNT(DISTINCT visitor_id) AS visitors, 0 AS bounces, 0 AS engaged_ms, SUM(value) AS value FROM e GROUP BY site, name"],
+    ['e', "SELECT site, 'event:' || name AS dim, COALESCE(label, '') AS key, COUNT(DISTINCT session_id) AS sessions, COUNT(*) AS pageviews, COUNT(DISTINCT visitor_id) AS visitors, 0 AS bounces, 0 AS engaged_ms, SUM(value) AS value FROM e GROUP BY site, name, COALESCE(label, '')"],
+    ['v', "SELECT site, 'vital' AS dim, label AS key, 0 AS sessions, n AS pageviews, 0 AS visitors, 0 AS bounces, 0 AS engaged_ms, value FROM v WHERE rn = (3 * n + 3) / 4"],
+    ['', "SELECT site, 'users' AS dim, 'dau' AS key, 0 AS sessions, 0 AS pageviews, COUNT(*) AS visitors, 0 AS bounces, 0 AS engaged_ms, NULL AS value FROM visitor_days WHERE day = ?3 GROUP BY site"],
+    ['', "SELECT site, 'users' AS dim, 'wau' AS key, 0 AS sessions, 0 AS pageviews, COUNT(DISTINCT visitor_id) AS visitors, 0 AS bounces, 0 AS engaged_ms, NULL AS value FROM visitor_days WHERE day BETWEEN ?4 AND ?3 GROUP BY site"],
+    ['', "SELECT site, 'users' AS dim, 'mau' AS key, 0 AS sessions, 0 AS pageviews, COUNT(DISTINCT visitor_id) AS visitors, 0 AS bounces, 0 AS engaged_ms, NULL AS value FROM visitor_days WHERE day BETWEEN ?5 AND ?3 GROUP BY site"],
+    ['', "SELECT site, 'users' AS dim, 'new' AS key, 0 AS sessions, 0 AS pageviews, COUNT(*) AS visitors, 0 AS bounces, 0 AS engaged_ms, NULL AS value FROM visitors WHERE first_day = ?3 GROUP BY site"],
+  ];
+  const statements = [];
+  for (let index = 0; index < terms.length; index += TERMS_PER_STATEMENT) {
+    const group = terms.slice(index, index + TERMS_PER_STATEMENT);
+    const used = [...new Set(group.map(([source]) => source).filter(Boolean))];
+    const prefix = used.length ? `WITH ${used.map((source) => sources[source]).join(',\n  ')}\n  ` : '';
+    statements.push(`${prefix}${group.map(([, sql]) => sql).join('\n  UNION ALL ')}`);
+  }
+  return statements;
+}
+
+/** The values for a statement's ?1 to ?N (D1 wants exactly as many as the statement uses). */
+function rollupParams(sql, day) {
+  const all = [istDayStart(day), istDayStart(day) + DAY_MS, day, addDays(day, -6), addDays(day, -29)];
+  const highest = Math.max(0, ...[...sql.matchAll(/\?(\d+)/g)].map(([, number]) => Number(number)));
+  return all.slice(0, highest);
 }
 
 const ROLLUP_COLUMNS = 'site, dim, key, sessions, pageviews, visitors, bounces, engaged_ms, value';
-const dayParams = (day) => [istDayStart(day), istDayStart(day) + DAY_MS, day, addDays(day, -6), addDays(day, -29)];
 
 /** Summarise one day and store it for good, replacing any earlier summary of that day. */
 async function buildRollup(db, day, now = Date.now()) {
+  if (!isDay(day)) throw new Error(`Not a day: ${day}`);
   await ensureSchema(db);
+  // One batch: one transaction, so a day is summarised completely or not at all.
   await db.batch([
     db.prepare('DELETE FROM rollups WHERE day = ?1').bind(day),
-    db.prepare(`INSERT INTO rollups (day, ${ROLLUP_COLUMNS}) SELECT ?3, ${ROLLUP_COLUMNS} FROM (${rollupSelectSQL()})`).bind(...dayParams(day)),
+    ...rollupSelectSQLs().map((select) => {
+      const sql = `INSERT INTO rollups (day, ${ROLLUP_COLUMNS}) SELECT '${day}', ${ROLLUP_COLUMNS} FROM (${select})`;
+      return db.prepare(sql).bind(...rollupParams(sql, day));
+    }),
     db.prepare('INSERT OR REPLACE INTO rollup_days (day, built_ts) VALUES (?1, ?2)').bind(day, now),
   ]);
 }
@@ -1086,8 +1112,8 @@ async function buildRollup(db, day, now = Date.now()) {
 /** The live summary of a day that is not final yet (not stored). */
 async function liveRollup(db, day) {
   await ensureSchema(db);
-  const { results } = await db.prepare(rollupSelectSQL()).bind(...dayParams(day)).all();
-  return results.map((row) => ({ day, ...row }));
+  const answers = await db.batch(rollupSelectSQLs().map((sql) => db.prepare(sql).bind(...rollupParams(sql, day))));
+  return answers.flatMap(({ results }) => results.map((row) => ({ day, ...row })));
 }
 
 /** The first day with any visit, or null. */
@@ -1319,7 +1345,7 @@ async function exportCSV(db, table, from, to, { limit = 100000 } = {}) {
   return [names.join(','), ...results.map((row) => names.map((name) => cell(row[name])).join(','))].join('\r\n') + '\r\n';
 }
 
-return { INSIGHTS_SCHEMA_VERSION, IST_OFFSET_MS, ROLLUP_GRACE_MS, BOUNCE_ENGAGED_MS, INSIGHTS_SCHEMA, INSIGHTS_ORIGINS, INSIGHTS_SITES, API_CALLS_SITE, istDay, istDayStart, addDays, isDay, daysBetween, isDayFinal, isBotAgent, parseAgent, parseReferrer, classifyChannel, ensureSchema, normalizeBeacon, writeBeacon, apiClient, normalizeApiCall, writeApiCall, recentApiCalls, INSIGHTS_SESSION_DIMS, rollupSelectSQL, buildRollup, liveRollup, firstDay, prepareRollups, clearRollups, reportSites, overview, live, sessionDetail, retention, EXPORT_TABLES, exportCSV };
+return { INSIGHTS_SCHEMA_VERSION, IST_OFFSET_MS, ROLLUP_GRACE_MS, BOUNCE_ENGAGED_MS, INSIGHTS_SCHEMA, INSIGHTS_ORIGINS, INSIGHTS_SITES, API_CALLS_SITE, istDay, istDayStart, addDays, isDay, daysBetween, isDayFinal, isBotAgent, parseAgent, parseReferrer, classifyChannel, ensureSchema, normalizeBeacon, writeBeacon, apiClient, normalizeApiCall, writeApiCall, recentApiCalls, INSIGHTS_SESSION_DIMS, rollupSelectSQLs, buildRollup, liveRollup, firstDay, prepareRollups, clearRollups, reportSites, overview, live, sessionDetail, retention, EXPORT_TABLES, exportCSV };
 })();
 
 const insights = (() => {
