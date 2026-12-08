@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Insights | AzanTimes</title>
+  <link rel="icon" href="/favicon/favicon.svg?v=c349e617ed5e" type="image/svg+xml">
+  <link rel="preload" href="/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=c349e617ed5e" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/insights/insights.css?v=c349e617ed5e">
+  <script type="module" src="/insights/insights.js?v=c349e617ed5e"></script>
+</head>
+<body>
+<section class="sign-in" id="sign-in" hidden>
+  <form id="sign-in-form" class="card sign-in-card">
+    <p class="eyebrow">AZANTIMES INSIGHTS</p>
+    <h1>Sign in to your analytics</h1>
+    <p class="muted">Enter the INSIGHTS_TOKEN set on the azan-api Pages project. It is kept only on this device.</p>
+    <label for="token-input">Access token</label>
+    <input id="token-input" type="password" autocomplete="current-password" required minlength="24" spellcheck="false">
+    <label class="check"><input type="checkbox" id="remember-token" checked> Keep me signed in on this device</label>
+    <button class="button" type="submit">Open Insights</button>
+    <p class="error-text" id="sign-in-error" role="alert"></p>
+  </form>
+</section>
+
+<div class="shell" id="shell" hidden>
+  <header class="topbar">
+    <div class="brand"><strong>AzanTimes</strong><span>Insights</span></div>
+    <div class="controls">
+      <label class="sr-only" for="site-select">Site</label>
+      <select id="site-select">
+        <option value="azantimes.in">azantimes.in</option>
+        <option value="api.azantimes.in">api.azantimes.in (developers)</option>
+        <option value="widget">Embedded widget</option>
+        <option value="all">All sites</option>
+      </select>
+      <label class="sr-only" for="range-select">Period</label>
+      <select id="range-select">
+        <option value="today">Today</option>
+        <option value="yesterday">Yesterday</option>
+        <option value="7">Last 7 days</option>
+        <option value="28" selected>Last 28 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="365">Last 12 months</option>
+        <option value="custom">Custom dates</option>
+      </select>
+      <span class="custom-range" id="custom-range" hidden>
+        <input type="date" id="from-date" aria-label="From"><span>to</span><input type="date" id="to-date" aria-label="To">
+      </span>
+      <button class="icon-button" id="refresh" type="button" aria-label="Refresh">↻</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Reports">
+    <button data-tab="overview" aria-current="page">Overview</button>
+    <button data-tab="live">Live</button>
+    <button data-tab="acquisition">Sources</button>
+    <button data-tab="pages">Pages</button>
+    <button data-tab="actions">Actions</button>
+    <button data-tab="audience">Audience</button>
+    <button data-tab="tech">Devices and speed</button>
+    <button data-tab="retention">Retention</button>
+    <button data-tab="api">API calls</button>
+    <button data-tab="data">Data</button>
+  </nav>
+  <main id="view" class="view" aria-live="polite"></main>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+<dialog id="session-dialog" class="session-dialog" aria-labelledby="session-title">
+  <div class="dialog-head"><h2 id="session-title">Visit</h2><button class="icon-button" data-close aria-label="Close">✕</button></div>
+  <div id="session-body"></div>
+</dialog>
+</body>
+</html>

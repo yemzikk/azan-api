@@ -38,6 +38,13 @@
   ! X-Frame-Options
   Content-Security-Policy: frame-ancestors *
 
+# AzanTimes Insights, the owner's analytics page: never indexed or cached, and its address
+# is not passed on to other sites. Its data comes from /beat/* behind a token.
+/insights/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+
 # Calculation review page: shared by direct link only, never indexed.
 /dashboard/calculation/*
   X-Robots-Tag: noindex, nofollow

@@ -2,13 +2,15 @@ import {
   TIME_ZONE, PRAYERS, DISTRICTS, districtPath, pageTitle, getDateKey, addDays, formatDate, formatTime,
   getDay, getNextPrayer, getPrayerStates, getMonthRows,
   loadLocations, loadSchedule, getStored, setStored, normalizeDate,
-} from './prayer-data.js?v=34449cb7fb8c';
-import { PrayerNotifications } from './notifications.js?v=34449cb7fb8c';
-import { createExportSelection, createExportCSV } from './export-data.js?v=34449cb7fb8c';
-import { enhanceAll } from './brand-controls.js?v=34449cb7fb8c';
-import { searchFields, searchLocations } from './location-search.js?v=34449cb7fb8c';
+} from './prayer-data.js?v=c349e617ed5e';
+import { PrayerNotifications } from './notifications.js?v=c349e617ed5e';
+import { createExportSelection, createExportCSV } from './export-data.js?v=c349e617ed5e';
+import { enhanceAll } from './brand-controls.js?v=c349e617ed5e';
+import { searchFields, searchLocations } from './location-search.js?v=c349e617ed5e';
 
 const $ = (id) => document.getElementById(id);
+// AzanTimes Insights (js/beat.js). Optional: if that file is blocked, nothing changes.
+const track = (name, label, value, options) => { try { window.azanTrack?.(name, label, value, options); } catch { /* Measurement never interrupts the app. */ } };
 const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const icon = (name, extra = '') => `<svg class="icon ${extra}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const saved = getStored('azan-favorites', []);
@@ -43,8 +45,10 @@ function setTheme(theme) {
   document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#131c18' : '#f8f9f5';
   $('theme-select').value = theme; $('theme-toggle').setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`);
   $('theme-toggle').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
-  document.querySelector('.product-badge').src = `./brand/zikklabs-product-badge${theme === 'dark' ? '-light' : ''}.svg?v=34449cb7fb8c`;
-  document.querySelector('.brand-logo').src = `./brand/azantimes-logo-compact${theme === 'dark' ? '-light' : ''}.svg?v=34449cb7fb8c`;
+  document.querySelector('.product-badge').src = `./brand/zikklabs-product-badge${theme === 'dark' ? '-light' : ''}.svg?v=c349e617ed5e`;
+  document.querySelector('.brand-logo').src = `./brand/azantimes-logo-compact${theme === 'dark' ? '-light' : ''}.svg?v=c349e617ed5e`;
+  if (setTheme.ready && document.documentElement.dataset.trackedTheme !== theme) track('theme', theme);
+  document.documentElement.dataset.trackedTheme = theme; setTheme.ready = true;
   setStored('azan-theme', theme);
 }
 function updateSaved() {
@@ -55,6 +59,7 @@ function updateSaved() {
   $('filter-saved-count').textContent = state.favorites.size;
 }
 function showLocations(savedOnly = false, nearby = null) {
+  track('location_dialog', nearby ? 'nearby' : savedOnly ? 'saved' : 'all');
   state.savedOnly = savedOnly; state.nearby = nearby; $('location-search').value = ''; $('district-filter').value = '';
   renderLocations(); $('location-dialog').showModal(); $('location-search').focus();
 }
@@ -70,6 +75,8 @@ function renderLocations() {
     $(id).classList.toggle('active', active); $(id).setAttribute('aria-pressed', String(active));
   }
   $('location-results').innerHTML = filtered.length ? filtered.map((location) => `<button class="location-result ${state.location?.id === location.id ? 'selected' : ''}" data-location="${escapeHTML(location.id)}">${icon('location')}<span><strong>${escapeHTML(location.label)}</strong><small>${escapeHTML([distance(location.id), location.district, location.detail].filter(Boolean).join(' · '))}</small></span>${state.location?.id === location.id ? icon('check', 'selected-check') : state.favorites.has(location.id) ? icon('bookmark') : ''}</button>`).join('') : `<p class="empty-locations">${state.savedOnly ? 'No saved locations match. Save a location using the bookmark beside its name.' : 'No locations match. Try a town name or choose another district.'}</p>`;
+  // The last search typed is recorded when the dialog closes, with its number of results.
+  state.lastSearch = query.trim() ? { query: query.trim().toLowerCase().slice(0, 60), count: filtered.length } : null;
   $('location-result-count').textContent = nearby && filtered.length
     ? 'The nearest timetables to you, which may be in a neighbouring constituency. Choose the nearest, or the one your masjid follows.'
     : `${filtered.length} timetable${filtered.length === 1 ? '' : 's'} available`;
@@ -135,8 +142,10 @@ async function selectLocation(id, update = true) {
     state.schedule = schedule;
     $('source-note').textContent = `Local timetable · ${schedule.years.join(', ')}`;
     renderSchedule(); tick(); updateConnection();
+    track('timetable', id, undefined, { interactive: update });
   } catch (error) {
     if (controller.signal.aborted) return;
+    track('timetable_error', `${id}: ${error.message}`, undefined, { interactive: false });
     $('error-panel').hidden = false; $('error-message').textContent = error.message;
     $('schedule-content').innerHTML = '<div class="schedule-placeholder">Timetable unavailable. Choose another location or try again.</div>';
     $('next-name').textContent = 'Unavailable'; $('next-time').textContent = '';
@@ -196,8 +205,9 @@ function renderSchedule() {
     $('schedule-content').innerHTML = `<div class="table-wrap" role="region" aria-label="${escapeHTML(dateLabel)} prayer timetable" tabindex="0"><table><caption class="sr-only">Prayer start times for ${escapeHTML(state.location.label)}, ${escapeHTML(dateLabel)}, Indian Standard Time</caption><thead><tr><th scope="col">Date</th>${PRAYERS.map(({ label }) => `<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map((day) => `<tr class="${day.date === state.today ? 'is-today' : ''}"><th scope="row"><button class="table-date-button" data-select-date="${day.date}">${escapeHTML(formatDate(day.date, { weekday: 'short', day: 'numeric', month: 'short', year: undefined }))}${day.date === state.today ? '<span class="table-today">TODAY</span>' : ''}</button></th>${PRAYERS.map(({ key }) => `<td>${escapeHTML(displayTime(day[key]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 }
-function setPeriod(period) { state.period = period; renderSchedule(); }
+function setPeriod(period) { if (period !== state.period) track('view', period); state.period = period; renderSchedule(); }
 function moveDate(amount) {
+  track('date_change', amount < 0 ? 'previous' : 'next');
   if (state.period === 'day') state.date = addDays(state.date, amount);
   else {
     const date = new Date(`${state.date.slice(0, 7)}-01T12:00:00Z`);
@@ -261,9 +271,9 @@ async function shareSchedule() {
     : `${state.date.slice(0, 4)} timetable`;
   const text = `${state.location.label} · ${when}\n${state.period === 'day' ? PRAYERS.map(({ key, label }) => `${label}: ${displayTime(day[key])}`).join('\n') + '\n' : ''}All times in IST.\n${url.href}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'AzanTimes · Prayer times', text });
-    else { await navigator.clipboard.writeText(text); toast('Prayer schedule and link copied.'); }
-  } catch (error) { if (error.name !== 'AbortError') info('Share your schedule', `<p>Copy this link to share the selected timetable:</p><p><a href="${escapeHTML(url.href)}">${escapeHTML(url.href)}</a></p>`); }
+    if (navigator.share) { await navigator.share({ title: 'AzanTimes · Prayer times', text }); track('share', `shared · ${state.period}`); }
+    else { await navigator.clipboard.writeText(text); toast('Prayer schedule and link copied.'); track('share', `copied · ${state.period}`); }
+  } catch (error) { track('share', error.name === 'AbortError' ? 'cancelled' : 'failed'); if (error.name !== 'AbortError') info('Share your schedule', `<p>Copy this link to share the selected timetable:</p><p><a href="${escapeHTML(url.href)}">${escapeHTML(url.href)}</a></p>`); }
 }
 function showPrayerAlert(alert) {
   state.activeAlert = alert;
@@ -272,6 +282,7 @@ function showPrayerAlert(alert) {
   $('prayer-alert-message').textContent = alert.locationLabel || alert.body;
   $('prayer-alert-help').hidden = alert.delivered !== false;
   $('prayer-alert').hidden = false;
+  track('prayer_alert', alert.prayer ?? alert.prayerLabel ?? alert.title, undefined, { interactive: false });
 }
 function exportSelection() {
   return createExportSelection({
@@ -296,6 +307,7 @@ function openExport() {
   // A full month is exported only when explicitly requested in this dialog.
   $('export-scope').value = 'day'; $('export-date').value = state.date;
   updateExportSelection(); $('export-dialog').showModal();
+  track('export_open');
 }
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -309,6 +321,7 @@ function exportSchedule() {
     downloadBlob(new Blob(['\ufeff', createExportCSV(selection)], { type: 'text/csv;charset=utf-8;' }),
       `AzanTimes-${selection.location.id}-${selection.date}-${selection.period}.csv`);
     $('export-status').textContent = `CSV download started · ${selection.summary}`;
+    track('export_csv', selection.period);
   } catch (error) { $('export-status').textContent = error.message; }
 }
 // Every timetable has a position (the point its times were checked against, or its town),
@@ -327,7 +340,7 @@ async function loadTimetablePoints() {
 const NEARBY_COUNT = 8;
 const NEARBY_LIMIT_KM = 70;
 async function detectLocation() {
-  if (!navigator.geolocation) { toast('Location is unavailable in this browser. Search for your town instead.'); showLocations(); return; }
+  if (!navigator.geolocation) { track('detect_location', 'unsupported'); toast('Location is unavailable in this browser. Search for your town instead.'); showLocations(); return; }
   $('detect-location').disabled = true;
   navigator.geolocation.getCurrentPosition(async ({ coords }) => {
     try {
@@ -336,17 +349,19 @@ async function detectLocation() {
       const km = ([lat, lon]) => { const a = Math.sin(rad(lat - coords.latitude) / 2) ** 2 + Math.cos(rad(coords.latitude)) * Math.cos(rad(lat)) * Math.sin(rad(lon - coords.longitude) / 2) ** 2; return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); };
       const nearest = state.locations.filter(({ id }) => points.has(id))
         .map(({ id }) => [id, km(points.get(id))]).sort((a, b) => a[1] - b[1]);
+      track('detect_location', nearest.length && nearest[0][1] <= NEARBY_LIMIT_KM ? 'found' : 'too far', nearest.length ? Math.round(nearest[0][1]) : undefined);
       if (!nearest.length || nearest[0][1] > NEARBY_LIMIT_KM) { showLocations(); toast('No timetable is close to your location yet. Please choose the one your masjid follows.'); return; }
       showLocations(false, new Map(nearest.slice(0, NEARBY_COUNT).filter(([, distance]) => distance <= NEARBY_LIMIT_KM)));
     } catch {
       showLocations(); toast('Nearby timetables could not be loaded. Please search for your town.');
     } finally { $('detect-location').disabled = false; }
-  }, (error) => { $('detect-location').disabled = false; toast(error.code === 1 ? 'Location permission was declined. You can search for your town.' : 'Couldn’t find your location. Please search for your town.'); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }, (error) => { $('detect-location').disabled = false; track('detect_location', error.code === 1 ? 'declined' : 'failed'); toast(error.code === 1 ? 'Location permission was declined. You can search for your town.' : 'Couldn’t find your location. Please search for your town.'); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
 }
 async function installApp() {
   if (state.installPrompt) {
-    await state.installPrompt.prompt(); await state.installPrompt.userChoice; state.installPrompt = null; return;
+    await state.installPrompt.prompt(); const choice = await state.installPrompt.userChoice; state.installPrompt = null; track('install', choice?.outcome ?? 'prompted'); return;
   }
+  track('install', 'instructions');
   info('Keep AzanTimes close', '<p><strong>On iPhone or iPad</strong><br>Open this page in Safari, tap Share, then choose Add to Home Screen.</p><p><strong>On Android</strong><br>Open the browser menu and choose Install app or Add to Home screen.</p><p><strong>On desktop</strong><br>Use the install icon in your browser’s address bar, when available.</p><p>After your first visit, the app and previously loaded timetables can be available offline. Reminders work while the page is running.</p>');
 }
 
@@ -355,36 +370,42 @@ $('nav-saved').addEventListener('click', () => showLocations(true));
 $('location-search').addEventListener('input', renderLocations); $('district-filter').addEventListener('change', renderLocations);
 $('filter-all').addEventListener('click', () => { state.savedOnly = false; renderLocations(); });
 $('filter-saved').addEventListener('click', () => { state.savedOnly = true; renderLocations(); });
+$('location-dialog').addEventListener('close', () => {
+  if (state.lastSearch) track('search', state.lastSearch.query, state.lastSearch.count);
+  if (state.lastSearch && !state.lastSearch.count) track('search_no_results', state.lastSearch.query);
+  state.lastSearch = null;
+});
 $('location-results').addEventListener('click', (event) => { const item = event.target.closest('[data-location]'); if (item) { $('location-dialog').close(); void selectLocation(item.dataset.location); } });
 $('save-location').addEventListener('click', () => {
   if (!state.location) return;
   const id = state.location.id; const had = state.favorites.has(id);
   had ? state.favorites.delete(id) : state.favorites.add(id);
   const persisted = setStored('azan-favorites', [...state.favorites]); updateSaved();
+  track(had ? 'unsave_location' : 'save_location', id);
   toast(persisted ? had ? 'Location removed from saved.' : 'Location saved for next time.' : 'Saved for this visit. Browser storage is unavailable.');
 });
 $('theme-toggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 $('theme-select').addEventListener('change', (event) => setTheme(event.target.value));
-for (const id of ['settings-button', 'nav-settings', 'nav-reminders']) $(id).addEventListener('click', () => { updateReminderStatus(); $('settings-dialog').showModal(); });
+for (const id of ['settings-button', 'nav-settings', 'nav-reminders']) $(id).addEventListener('click', () => { updateReminderStatus(); $('settings-dialog').showModal(); track('settings_open', id); });
 $('time-format').value = state.use24Hour ? '24' : '12';
-$('time-format').addEventListener('change', (event) => { state.use24Hour = event.target.value === '24'; setStored('azan-time-format', event.target.value); renderSchedule(); tick(); });
+$('time-format').addEventListener('change', (event) => { track('time_format', event.target.value); state.use24Hour = event.target.value === '24'; setStored('azan-time-format', event.target.value); renderSchedule(); tick(); });
 $('enable-reminders').addEventListener('click', async () => {
   const status = notifications.status();
   if (status.reasonCode === 'install-required') { await installApp(); return; }
   const button = $('enable-reminders'); button.disabled = true;
   try { status.enabled ? notifications.disable() : await notifications.enable(); }
-  finally { updateReminderStatus(); }
+  finally { const after = notifications.status(); track('reminders', after.enabled ? 'on' : status.enabled ? 'off' : `not enabled · ${after.reasonCode ?? after.permission ?? 'unknown'}`); updateReminderStatus(); }
 });
 $('test-notification').addEventListener('click', async () => {
   const button = $('test-notification'); button.disabled = true; button.setAttribute('aria-busy', 'true'); button.textContent = 'Sending…';
-  try { const result = await notifications.sendTest(); $('reminder-status').textContent = result.message || result.error || result.status.reason; }
+  try { const result = await notifications.sendTest(); track('test_notification', result.error ? 'failed' : 'sent'); $('reminder-status').textContent = result.message || result.error || result.status.reason; }
   finally { const status = notifications.status(); button.removeAttribute('aria-busy'); button.textContent = 'Send test notification'; button.disabled = !status.supported || status.permission === 'denied'; }
 });
 const CREDITS = '<p><strong>Prayer timetables.</strong> Compiled from prayer calendars used across Kerala. Each timetable is named after the calendar it follows.</p>'
   + '<p><strong>Typefaces.</strong> Atkinson Hyperlegible Next by the Braille Institute, and Newsreader by Production Type in the AzanTimes wordmark. Both are free under the SIL Open Font License 1.1.</p>'
   + '<p><strong>Building something?</strong> These timetables are free to use through the <a href="https://api.azantimes.in/#usage" target="_blank" rel="noopener noreferrer">AzanTimes API</a>. Credit is not required, but a link to AzanTimes helps correct times reach more people.</p>'
   + '<p><strong>Spotted a mistake?</strong> If a name, source or credit line needs to change, <a href="mailto:corrections@azantimes.in" data-open-report="name">report it here</a>.</p>';
-$('credits-button').addEventListener('click', () => info('Credits', CREDITS));
+$('credits-button').addEventListener('click', () => { track('credits'); info('Credits', CREDITS); });
 
 // Report a problem: a short form that opens an email with the timetable details filled in.
 const REPORT_EMAIL = 'corrections@azantimes.in';
@@ -421,6 +442,7 @@ function openReport(kind) {
   $('report-status').innerHTML = REPORT_NOTE;
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   $('report-dialog').showModal();
+  track('report_open', kind || 'general');
 }
 document.addEventListener('click', (event) => {
   const trigger = event.target.closest?.('[data-open-report]');
@@ -431,12 +453,14 @@ $('report-form').addEventListener('change', () => { $('report-dialog').dataset.u
 $('report-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const { subject, body } = reportEmail();
+  track('report_email', reportKind());
   location.href = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   $('report-status').textContent = `Your email app should open now. If it does not, choose Copy details and send them to ${REPORT_EMAIL}.`;
 });
 $('report-copy').addEventListener('click', async () => {
   const { subject, body } = reportEmail();
   try {
+    track('report_copy', reportKind());
     await navigator.clipboard.writeText(`To: ${REPORT_EMAIL}\nSubject: ${subject}\n\n${body}`);
     $('report-status').textContent = `Copied. Paste the details into an email to ${REPORT_EMAIL}.`;
   } catch { $('report-status').textContent = `Copying is not available here. Please email ${REPORT_EMAIL} with the details above.`; }
@@ -444,6 +468,7 @@ $('report-copy').addEventListener('click', async () => {
 for (const id of ['dismiss-prayer-alert', 'prayer-alert-dismiss']) $(id).addEventListener('click', () => { $('prayer-alert').hidden = true; });
 $('prayer-alert-view').addEventListener('click', async () => {
   const alert = state.activeAlert;
+  track('prayer_alert_view');
   $('prayer-alert').hidden = true;
   state.date = normalizeDate(alert?.date) ?? state.today;
   state.period = 'day';
@@ -453,16 +478,17 @@ $('prayer-alert-view').addEventListener('click', async () => {
 });
 $('prayer-alert-help').addEventListener('click', () => { $('prayer-alert').hidden = true; updateReminderStatus(); $('settings-dialog').showModal(); });
 $('text-size').value = document.documentElement.dataset.textSize || 'large';
-$('text-size').addEventListener('change', (event) => { document.documentElement.dataset.textSize = event.target.value; setStored('azan-text-size', event.target.value); });
+$('text-size').addEventListener('change', (event) => { track('text_size', event.target.value); document.documentElement.dataset.textSize = event.target.value; setStored('azan-text-size', event.target.value); });
 for (const button of document.querySelectorAll('[data-close-dialog]')) button.addEventListener('click', () => button.closest('dialog').close());
 for (const dialog of document.querySelectorAll('dialog')) dialog.addEventListener('click', (event) => { if (event.target !== dialog) return; const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); });
 document.querySelectorAll('[data-period]').forEach((button) => button.addEventListener('click', () => setPeriod(button.dataset.period)));
 $('nav-prayers').addEventListener('click', () => { state.date = state.today; setPeriod('day'); });
 $('nav-calendar').addEventListener('click', () => { setPeriod('month'); $('schedule-section').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }); });
 $('previous-date').addEventListener('click', () => moveDate(-1)); $('next-date').addEventListener('click', () => moveDate(1));
-$('go-today').addEventListener('click', () => { state.date = state.today; setPeriod('day'); });
+$('go-today').addEventListener('click', () => { track('date_change', 'today'); state.date = state.today; setPeriod('day'); });
 $('schedule-date').addEventListener('change', (event) => {
   const value = event.target.value;
+  track('date_change', 'picked');
   if (state.period === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(value)) state.date = value;
   else if (state.period === 'month' && /^\d{4}-\d{2}$/.test(value)) state.date = `${value}-01`;
   else if (state.period === 'year' && /^\d{4}$/.test(value) && Number(value) >= 1900 && Number(value) <= 2200) state.date = `${value}-01-01`;
@@ -478,10 +504,11 @@ $('export-image').addEventListener('click', async () => {
   try {
     const selection = exportSelection();
     button.disabled = true; $('export-status').textContent = `Preparing image · ${selection.summary}`;
-    const { exportPrayerImage } = await import('./export-image.js?v=34449cb7fb8c');
-    const { blob, filename } = await exportPrayerImage({ ...selection, logoUrl: new URL('../brand/azantimes-mark.svg?v=34449cb7fb8c', import.meta.url).href });
+    const { exportPrayerImage } = await import('./export-image.js?v=c349e617ed5e');
+    const { blob, filename } = await exportPrayerImage({ ...selection, logoUrl: new URL('../brand/azantimes-mark.svg?v=c349e617ed5e', import.meta.url).href });
     downloadBlob(blob, filename);
     $('export-status').textContent = `PNG download started · ${selection.summary}`;
+    track('export_image', selection.period);
   } catch (error) { $('export-status').textContent = error.message || 'The image could not be saved. Try CSV instead.'; }
   finally { button.disabled = $('export-scope').value === 'year'; }
 });
@@ -491,10 +518,10 @@ $('schedule-content').addEventListener('click', (event) => {
 });
 $('detect-location').addEventListener('click', () => void detectLocation()); $('install-app').addEventListener('click', () => void installApp());
 $('retry-load').addEventListener('click', () => state.locations.length ? void selectLocation(state.location?.id ?? 'Ernakulam_Shafi', false) : void init());
-$('about-times').addEventListener('click', () => info('About your prayer times', '<p>AzanTimes presents <strong>published local prayer timetables</strong>. Sources can have different conventions, so select the timetable followed by your local community. Source names and their original publication years are retained in the location chooser.</p><p><strong>Choosing a constituency timetable.</strong> Each one is calculated for one point in the constituency, not for the whole area. If you live near its edge, a neighbouring constituency\'s point can be closer, and its times will suit you better. Times change by about one minute for every 27 km east or west. Use my location lists the nearest timetables; see <a href="./locations#choosing">how to choose a timetable</a> for more.</p><p>Times show the <strong>start of each prayer</strong>, rather than mosque congregation (jama’ah) times. Sunrise marks the end of Fajr time and is not counted as a prayer in the countdown.</p><p>Every time and countdown uses <strong>Indian Standard Time (Asia/Kolkata)</strong>, even when you travel. Hijri dates are estimated using the Umm al-Qura calendar; local moon sightings can differ.</p><p>Unavailable dates and missing times are shown explicitly. A timetable from another date or year is never substituted.</p>'));
+$('about-times').addEventListener('click', () => { track('about_times'); info('About your prayer times', '<p>AzanTimes presents <strong>published local prayer timetables</strong>. Sources can have different conventions, so select the timetable followed by your local community. Source names and their original publication years are retained in the location chooser.</p><p><strong>Choosing a constituency timetable.</strong> Each one is calculated for one point in the constituency, not for the whole area. If you live near its edge, a neighbouring constituency\'s point can be closer, and its times will suit you better. Times change by about one minute for every 27 km east or west. Use my location lists the nearest timetables; see <a href="./locations#choosing">how to choose a timetable</a> for more.</p><p>Times show the <strong>start of each prayer</strong>, rather than mosque congregation (jama’ah) times. Sunrise marks the end of Fajr time and is not counted as a prayer in the countdown.</p><p>Every time and countdown uses <strong>Indian Standard Time (Asia/Kolkata)</strong>, even when you travel. Hijri dates are estimated using the Umm al-Qura calendar; local moon sightings can differ.</p><p>Unavailable dates and missing times are shown explicitly. A timetable from another date or year is never substituted.</p>'); });
 window.addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); state.installPrompt = event; });
-window.addEventListener('appinstalled', () => { state.installPrompt = null; toast('AzanTimes is ready on your home screen.'); });
-window.addEventListener('online', updateConnection); window.addEventListener('offline', updateConnection);
+window.addEventListener('appinstalled', () => { state.installPrompt = null; track('app_installed'); toast('AzanTimes is ready on your home screen.'); });
+window.addEventListener('online', updateConnection); window.addEventListener('offline', () => { track('offline', undefined, undefined, { interactive: false }); updateConnection(); });
 window.addEventListener('popstate', (event) => {
   const savedView = event.state;
   const nextLocation = state.locations.find(({ id }) => id === savedView?.location) ?? locationFromURL()
@@ -542,6 +569,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     void loadLocations().catch(() => {});
     if (state.location) void loadSchedule(state.location.id).catch(() => {});
   });
-  window.addEventListener('load', () => { navigator.serviceWorker.register(new URL('../sw.js?v=34449cb7fb8c', import.meta.url), { updateViaCache: 'none' }).catch(() => { /* Timetables still work without offline support. */ }); });
+  window.addEventListener('load', () => { navigator.serviceWorker.register(new URL('../sw.js?v=c349e617ed5e', import.meta.url), { updateViaCache: 'none' }).catch(() => { /* Timetables still work without offline support. */ }); });
 }
 void init();
