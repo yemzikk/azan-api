@@ -1,4 +1,4 @@
-@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=ffb6521ab371) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=eee37c54bdcc) format("woff2");font-weight:200 800;font-display:swap}
 :root{
   color-scheme:light;
   --bg:#f7f6f2;--surface:#fff;--surface-2:#f1f3ee;--brand:#173b33;--text:#1d2823;--muted:#5d6a64;--line:#e2e6de;--grid:#eceee9;
@@ -208,3 +208,10 @@ table.visitors td:not([style]){white-space:nowrap}
 .profile-head .who{flex:1 1 280px}
 .who.big h2,.who.big p{overflow-wrap:anywhere}
 @media (max-width:760px){.stage-count{grid-column:2;grid-row:1;text-align:right}.list-tools input[type=search]{flex-basis:100%}}
+.timetable-cell{min-width:150px}
+.timetable-cell small{display:block;color:var(--muted);font-size:12px}
+.follows{margin:4px 0;font-size:15px}
+/* Long values such as IPv6 addresses wrap inside their column. */
+.seen .mono,.visit header small,.who.big .mono{white-space:normal;overflow-wrap:anywhere;word-break:break-all}
+.seen li>span{display:block;overflow-wrap:anywhere}
+table.visitors td.mono{white-space:normal;overflow-wrap:anywhere;min-width:16ch;max-width:22ch}

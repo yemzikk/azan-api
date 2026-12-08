@@ -39,13 +39,13 @@ try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); languageN
 
 const EVENTS = {
   timetable: 'Timetable shown', timetable_error: 'Timetable failed to load', search: 'Location search', search_no_results: 'Search with no results',
-  location_dialog: 'Opened the location chooser', detect_location: 'Use my location', save_location: 'Saved a location', unsave_location: 'Removed a saved location',
+  location_dialog: 'Opened location chooser', detect_location: 'Detected location', save_location: 'Saved a location', unsave_location: 'Removed a saved location',
   share: 'Share', export_open: 'Opened export', export_csv: 'Saved a spreadsheet (CSV)', export_image: 'Saved an image', reminders: 'Prayer reminders setting',
-  test_notification: 'Test notification', prayer_alert: 'Prayer reminder shown', prayer_alert_view: 'Opened the timetable from a reminder',
-  install: 'Install app', app_installed: 'App installed', report_open: 'Opened Report a problem', report_email: 'Report: wrote the email', report_copy: 'Report: copied the details',
-  view: 'Changed to monthly or yearly view', date_change: 'Changed the date', theme: 'Changed the theme', text_size: 'Changed the text size', time_format: 'Changed the time format',
-  settings_open: 'Opened preferences', about_times: 'Read About these times', credits: 'Opened credits', outbound: 'Followed a link to another site', email_link: 'Followed an email link',
-  not_found: 'Page not found', js_error: 'Script error', offline: 'Went offline',
+  test_notification: 'Test notification', prayer_alert: 'Prayer reminder shown', prayer_alert_view: 'Opened timetable from reminder',
+  install: 'Install app', app_installed: 'App installed', report_open: 'Opened Report a problem', report_email: 'Report: email opened', report_copy: 'Report: details copied',
+  view: 'Changed view (month or year)', date_change: 'Changed the date', theme: 'Changed the theme', text_size: 'Changed the text size', time_format: 'Changed the time format',
+  settings_open: 'Opened preferences', about_times: 'Opened About these times', credits: 'Opened credits', outbound: 'External link', email_link: 'Email link',
+  not_found: 'Page not found', js_error: 'Script error', offline: 'Offline',
 };
 const eventName = (key) => EVENTS[key] ?? key;
 
@@ -117,7 +117,7 @@ async function fetchStats(site) {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     data = await api('stats', { from, to, site });
     if (!data.pending) break;
-    status(`Preparing daily summaries for the first time: ${data.pending} days left…`);
+    status(`Preparing daily summaries: ${data.pending} days remaining…`);
   }
   return data;
 }
@@ -306,7 +306,7 @@ function renderTable(id) {
   const context = { total, ...config.context };
   let rows = config.rows;
   if (filter) rows = rows.filter((row) => `${row.key} ${keyText(row.key, row)}`.toLowerCase().includes(filter));
-  if (!rows.length) return `<p class="empty">${esc(filter ? 'Nothing matches this filter.' : config.empty ?? 'No data for this period yet.')}</p>`;
+  if (!rows.length) return `<p class="empty">${esc(filter ? 'Nothing matches this filter.' : config.empty ?? 'No data for the selected period.')}</p>`;
   const limit = state.expanded.has(id) ? rows.length : config.limit ?? 8;
   const shown = rows.slice(0, limit);
   const shareOf = config.shareValue ?? ((row) => row.sessions);
@@ -389,25 +389,25 @@ function renderOverview(s) {
     { name: 'Monthly active users (MAU)', short: 'MAU', color: 'var(--s3)', values: s.series.map((day) => day.mau) },
   ];
   return `<div class="kpis">
-    ${kpi({ label: 'Visitors', value: c.visitors, previous: p.visitors, info: 'Different devices that visited in the period' })}
+    ${kpi({ label: 'Visitors', value: c.visitors, previous: p.visitors, info: 'Unique devices in the selected period' })}
     ${kpi({ label: 'New visitors', value: c.newVisitors, previous: p.newVisitors, info: 'Devices seen for the first time' })}
-    ${kpi({ label: 'Visits', value: c.sessions, previous: p.sessions, info: 'Sessions: a visit ends after 30 minutes without activity' })}
-    ${kpi({ label: 'Page views', value: c.pageviews, previous: p.pageviews, info: 'Includes changing timetable inside the app' })}
+    ${kpi({ label: 'Visits', value: c.sessions, previous: p.sessions, info: 'A visit (session) ends after 30 minutes of inactivity' })}
+    ${kpi({ label: 'Page views', value: c.pageviews, previous: p.pageviews, info: 'Includes timetable changes within the app' })}
     ${kpi({ label: 'Pages per visit', value: c.pagesPerVisit, previous: p.pagesPerVisit, format: fmt.dec })}
     ${kpi({ label: 'Bounce rate', value: c.bounceRate, previous: p.bounceRate, format: fmt.pct, lowerIsBetter: true, info: 'Visits with one page, no action and under 10 seconds of engaged time' })}
-    ${kpi({ label: 'Engaged time per visit', value: c.engaged, previous: p.engaged, format: fmt.dur, info: 'Time the page was on screen and in use, stopping after 5 idle minutes' })}
-    ${kpi({ label: 'Daily active users', value: c.dau, previous: p.dau, info: 'DAU: average number of different visitors per day' })}
-    ${kpi({ label: 'Weekly active users', value: c.wau, previous: p.wau, info: 'WAU: different visitors in the 7 days up to the last day of the period' })}
-    ${kpi({ label: 'Monthly active users', value: c.mau, previous: p.mau, info: 'MAU: different visitors in the 30 days up to the last day of the period' })}
-    ${kpi({ label: 'Stickiness (DAU ÷ MAU)', value: c.stickiness, previous: p.stickiness, format: fmt.pct, info: 'How often monthly users come back: 100% would mean every day' })}
-    ${kpi({ label: 'Visits from the installed app', value: c.sessions ? appVisits / c.sessions : NaN, format: fmt.pct, info: 'Visits opened from the home screen app' })}
+    ${kpi({ label: 'Engaged time per visit', value: c.engaged, previous: p.engaged, format: fmt.dur, info: 'Time the page was visible and in use; stops after 5 idle minutes' })}
+    ${kpi({ label: 'Daily active users', value: c.dau, previous: p.dau, info: 'DAU: average unique visitors per day' })}
+    ${kpi({ label: 'Weekly active users', value: c.wau, previous: p.wau, info: 'WAU: unique visitors in the 7 days ending on the last day of the period' })}
+    ${kpi({ label: 'Monthly active users', value: c.mau, previous: p.mau, info: 'MAU: unique visitors in the 30 days ending on the last day of the period' })}
+    ${kpi({ label: 'Stickiness (DAU ÷ MAU)', value: c.stickiness, previous: p.stickiness, format: fmt.pct, info: 'Share of monthly users active on an average day' })}
+    ${kpi({ label: 'Visits from the installed app', value: c.sessions ? appVisits / c.sessions : NaN, format: fmt.pct, info: 'Visits started from the installed app' })}
   </div>
   <section class="card"><div class="panel-head"><h2>${esc(singleDay ? 'Page views by hour (India time)' : metric.name)}</h2>
     ${singleDay ? '' : `<div class="segmented" role="group" aria-label="Measure">${Object.entries(metrics).map(([key, m]) => `<button data-metric="${key}" aria-pressed="${key === state.metric}">${esc(m.name)}</button>`).join('')}</div>`}</div>
     ${trend}${singleDay ? '' : legend([{ name: 'This period', color: 'var(--s1)' }, { name: 'Previous period', color: 'var(--prev)', dashed: true }])}</section>
-  ${singleDay ? '' : `<section class="card"><div class="panel-head"><h2>Active users</h2><p>Each day: different visitors that day (DAU), in the 7 days up to it (WAU) and in the 30 days up to it (MAU).</p></div>
+  ${singleDay ? '' : `<section class="card"><div class="panel-head"><h2>Active users</h2><p>Unique visitors on each day (DAU), in the 7 days ending that day (WAU) and in the 30 days ending that day (MAU).</p></div>
     ${chart('users', { label: 'Daily, weekly and monthly active users', labels, series: usersSeries, direct: true })}${legend(usersSeries)}</section>`}
-  <section class="card"><div class="panel-head"><h2>Visits by hour of the day (India time)</h2><p>When visits start. Compare with prayer times: Fajr, Maghrib and Isha usually show peaks.</p></div>
+  <section class="card"><div class="panel-head"><h2>Visits by hour of the day (India time)</h2><p>Visits by start time.</p></div>
     ${chart('hours', { kind: 'bars', label: 'Visits by hour', labels: hours(), values: hourValues('hour', (row) => row.sessions), xLabel: hourLabel, tip: (label) => `Visits starting ${hourLabel(label)} to ${hourLabel(String((Number(label) + 1) % 24).padStart(2, '0'))}`, every: 3 })}</section>
   <div class="grid">
     ${panel('o-channel', 'How visitors arrive', { rows: rowsOf('channel'), keyLabel: 'Channel', columns: visitColumns.slice(0, 3), limit: 6 })}
@@ -427,7 +427,7 @@ const pageColumns = [
 ];
 
 function renderAcquisition(s) {
-  return `<p class="notice">Channels: <b>Search</b> (Google and others), <b>Social</b> (WhatsApp, Facebook, Telegram, Instagram and links tagged utm_source=whatsapp and similar), <b>AI assistants</b> (ChatGPT, Gemini, Perplexity, Claude), <b>Referral</b> (other websites), <b>Installed app</b> (opened from the home screen), <b>Own sites</b> (between azantimes.in and api.azantimes.in) and <b>Direct</b> (typed, bookmarked, or the source is hidden; WhatsApp often hides it). Tag shared links with ?utm_source=whatsapp&amp;utm_campaign=daily to see each campaign.</p>
+  return `<p class="notice">Channels: <b>Search</b> (Google and others), <b>Social</b> (WhatsApp, Facebook, Telegram, Instagram and links tagged utm_source=whatsapp and similar), <b>AI assistants</b> (ChatGPT, Gemini, Perplexity, Claude), <b>Referral</b> (other websites), <b>Installed app</b> (opened from the home screen), <b>Own sites</b> (between azantimes.in and api.azantimes.in) and <b>Direct</b> (typed, bookmarked, or source not shared; WhatsApp often does not share it). To track a campaign, add tags to shared links, for example ?utm_source=whatsapp&amp;utm_campaign=daily.</p>
   <div class="grid">
     ${panel('a-channel', 'Channels', { rows: rowsOf('channel'), keyLabel: 'Channel', columns: visitColumns })}
     ${panel('a-referrer', 'Referring sites and apps', { rows: rowsOf('referrer'), keyLabel: 'Site', keyFormat: (key) => key || '(none: direct or hidden)', columns: visitColumns })}
@@ -443,7 +443,7 @@ function renderPages(s) {
     ${panel('p-page', 'All pages', { rows: rowsOf('page'), keyLabel: 'Page', columns: pageColumns, shareValue: (row) => row.pageviews, limit: 15 }, { wide: true, note: 'Timetable changes inside the app count as page views of the new timetable page.' })}
     ${panel('p-entry', 'Landing pages', { rows: rowsOf('entry'), keyLabel: 'First page of the visit', columns: visitColumns })}
     ${panel('p-exit', 'Exit pages', { rows: rowsOf('exit'), keyLabel: 'Last page of the visit', columns: visitColumns.slice(0, 2) })}
-    ${panel('p-404', 'Missing pages (404)', { rows: rowsOf('event:not_found'), keyLabel: 'Address', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews, empty: 'No visits to missing pages. Good.' })}
+    ${panel('p-404', 'Missing pages (404)', { rows: rowsOf('event:not_found'), keyLabel: 'Address', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews, empty: 'No visits to missing pages.' })}
     ${panel('p-out', 'Links to other sites', { rows: rowsOf('event:outbound'), keyLabel: 'Link', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews })}
     ${panel('p-hour', 'Page views by hour (India time)', { rows: rowsOf('page_hour').slice().sort((a, b) => a.key.localeCompare(b.key)), keyLabel: 'Hour', keyFormat: (key) => `${hourLabel(key)}`, columns: pageColumns.slice(0, 2), shareValue: (row) => row.pageviews, limit: 24 })}
   </div>`;
@@ -456,10 +456,10 @@ function renderActions(s) {
   const labels = rowsOf(`event:${state.event}`);
   const avgColumn = { label: 'Average value', value: (row) => (row.pageviews ? row.value / row.pageviews : NaN), format: (value) => (Number.isFinite(value) && value !== 0 ? value.toFixed(1) : '-') };
   return `<div class="grid">
-    ${panel('e-all', 'Actions', { rows: events, keyLabel: 'Action', keyFormat: eventName, columns: eventColumns(visits), shareValue: (row) => row.pageviews, onRow: true, limit: 40 }, { note: 'Choose an action to see its details below.' })}
+    ${panel('e-all', 'Actions', { rows: events, keyLabel: 'Action', keyFormat: eventName, columns: eventColumns(visits), shareValue: (row) => row.pageviews, onRow: true, limit: 40 }, { note: 'Select an action to view its details below.' })}
     ${panel('e-detail', `Details: ${eventName(state.event)}`, { rows: labels, keyLabel: 'Detail', keyFormat: state.event === 'timetable' || state.event.endsWith('save_location') ? placeName : (key) => key || '(none)', columns: [...eventColumns(visits).slice(0, 2), avgColumn], shareValue: (row) => row.pageviews, limit: 15 })}
     ${panel('e-search', 'What people search for', { rows: rowsOf('event:search'), keyLabel: 'Search', columns: [...eventColumns(visits).slice(0, 2), { label: 'Results', value: (row) => (row.pageviews ? row.value / row.pageviews : NaN), format: (value) => (Number.isFinite(value) ? value.toFixed(0) : '-') }], shareValue: (row) => row.pageviews })}
-    ${panel('e-nores', 'Searches with no results', { rows: rowsOf('event:search_no_results'), keyLabel: 'Search', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews, empty: 'Every search found a timetable.' }, { note: 'Places people look for that have no timetable yet, or spellings the search does not know.' })}
+    ${panel('e-nores', 'Searches with no results', { rows: rowsOf('event:search_no_results'), keyLabel: 'Search', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews, empty: 'No searches without results.' }, { note: 'Places people look for that have no timetable yet, or spellings the search does not know.' })}
     ${panel('e-share', 'Sharing and exports', { rows: [...rowsOf('event:share').map((row) => ({ ...row, key: `Share: ${row.key}` })), ...rowsOf('event:export_image').map((row) => ({ ...row, key: `Image: ${row.key}` })), ...rowsOf('event:export_csv').map((row) => ({ ...row, key: `CSV: ${row.key}` }))], keyLabel: 'Action', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews })}
     ${panel('e-remind', 'Reminders and installs', { rows: [...rowsOf('event:reminders').map((row) => ({ ...row, key: `Reminders: ${row.key}` })), ...rowsOf('event:install').map((row) => ({ ...row, key: `Install: ${row.key}` })), ...rowsOf('event:app_installed').map((row) => ({ ...row, key: 'App installed' }))], keyLabel: 'Action', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews })}
   </div>`;
@@ -471,7 +471,7 @@ function renderAudience() {
     ${panel('u-app', 'Installed app or browser', { rows: rowsOf('app'), keyLabel: 'Opened in', columns: visitColumns })}
     ${panel('u-country', 'Countries', { rows: rowsOf('country'), keyLabel: 'Country', keyFormat: countryName, columns: visitColumns })}
     ${panel('u-region', 'States and regions', { rows: rowsOf('region'), keyLabel: 'Region', keyFormat: (key) => key || '(unknown)', columns: visitColumns })}
-    ${panel('u-city', 'Towns and cities', { rows: rowsOf('city'), keyLabel: 'Place', keyFormat: (key) => key || '(unknown)', columns: visitColumns }, { note: 'From the visitor’s network, so it can be a nearby town.' })}
+    ${panel('u-city', 'Towns and cities', { rows: rowsOf('city'), keyLabel: 'Place', keyFormat: (key) => key || '(unknown)', columns: visitColumns }, { note: 'Based on the visitor’s network; may show a nearby town.' })}
     ${panel('u-network', 'Mobile and internet providers', { rows: rowsOf('network'), keyLabel: 'Network', keyFormat: (key) => key || '(unknown)', columns: visitColumns })}
     ${panel('u-lang', 'Browser languages', { rows: rowsOf('lang'), keyLabel: 'Language', keyFormat: (key) => (key ? `${languageNames?.of(key) ?? key} (${key})` : '(unknown)'), columns: visitColumns })}
     ${panel('u-depth', 'Pages per visit', { rows: order(rowsOf('depth'), ['1 page', '2 pages', '3-4 pages', '5-9 pages', '10+ pages']), keyLabel: 'Pages', columns: visitColumns.slice(0, 2), limit: 10 })}
@@ -499,7 +499,7 @@ function renderTech(s) {
   <div class="grid">
     ${panel('t-device', 'Device type', { rows: rowsOf('device'), keyLabel: 'Device', keyFormat: (key) => ({ mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' }[key] ?? key), columns: visitColumns })}
     ${panel('t-os', 'Operating system', { rows: rowsOf('os'), keyLabel: 'System', columns: visitColumns })}
-    ${panel('t-browser', 'Browser', { rows: rowsOf('browser'), keyLabel: 'Browser', columns: visitColumns }, { note: 'In-app browsers (WhatsApp, Facebook, Instagram) are listed by app.' })}
+    ${panel('t-browser', 'Browser', { rows: rowsOf('browser'), keyLabel: 'Browser', columns: visitColumns }, { note: 'In-app browsers (WhatsApp, Facebook, Instagram) are listed by app name.' })}
     ${panel('t-screen', 'Screen size', { rows: rowsOf('screen'), keyLabel: 'Screen', columns: visitColumns.slice(0, 2) })}
     ${panel('t-errors', 'Script errors', { rows: rowsOf('event:js_error'), keyLabel: 'Error', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews, empty: 'No script errors recorded.' }, { wide: true })}
     ${panel('t-load', 'Timetables that failed to load', { rows: rowsOf('event:timetable_error'), keyLabel: 'Timetable and reason', columns: eventColumns(visits).slice(0, 2), shareValue: (row) => row.pageviews, empty: 'Every timetable loaded.' }, { wide: true })}
@@ -516,7 +516,7 @@ async function renderRetention() {
     const alpha = Math.round(10 + share * 75);
     return `<td title="${esc(`${fmt.n(cohort.returned[index])} of ${fmt.n(cohort.size)}`)}" style="background:color-mix(in srgb, var(--s1) ${alpha}%, var(--surface));color:${share > 0.45 ? '#fff' : 'var(--text)'}">${cohort.size ? esc(fmt.pct(share)) : ''}</td>`;
   }).join('')}</tr>`).join('');
-  return `<section class="card"><div class="panel-head"><h2>Do new visitors come back?</h2><p>Visitors are grouped by the week (Monday to Sunday, India time) of their first visit. Each later column shows the share who visited again in that week. Week 0 is the first week itself, so it is always 100%.</p></div>
+  return `<section class="card"><div class="panel-head"><h2>Returning visitors by first-visit week</h2><p>Visitors grouped by the week of their first visit (Monday to Sunday, India time). Each column shows the share active again in that week. Week 0 is the first week and is always 100%.</p></div>
     <div class="table-scroll"><table class="heat">${head}${body}</table></div></section>`;
 }
 
@@ -557,12 +557,12 @@ async function renderApi() {
     });
   const last = recent.calls[0]?.ts;
   const place = (call) => [call.city, call.region].filter(Boolean).join(', ') || countryName(call.country);
-  return `<p class="notice">Calls to the calculated-times endpoint on api.azantimes.in, counted when it answers. The JSON files under /v1 and /v2 are served straight from Cloudflare’s cache and are not counted here; see Cloudflare’s own analytics for those. A caller is one IP address and program on one day: the same app calling all day counts once that day. The places asked about are not stored. To block an address that misuses the API, add it in Cloudflare under Security, WAF, Tools, IP Access Rules (choose Block).</p>
+  return `<p class="notice">Calls to the calculated-times endpoint on api.azantimes.in. Requests for /v1 and /v2 files are served from Cloudflare’s cache and are not counted here; see Cloudflare analytics for those. A caller is one IP address and program on one day. Requested coordinates are not stored. To block an IP address: Cloudflare, Security, WAF, Tools, IP Access Rules, Block.</p>
   <div class="kpis">
-    ${kpi({ label: 'Calls', value: c.calls, previous: p.calls, info: 'Every answered request, including failed ones' })}
+    ${kpi({ label: 'Calls', value: c.calls, previous: p.calls, info: 'All answered requests, including failed ones' })}
     ${kpi({ label: 'Calls per day', value: c.perDay, previous: p.perDay, format: fmt.dec })}
-    ${kpi({ label: 'Callers per day', value: c.callers, previous: p.callers, format: fmt.dec, info: 'Average number of different callers (address and program) per day' })}
-    ${kpi({ label: 'Failed calls', value: c.errors, previous: p.errors, format: fmt.pct, lowerIsBetter: true, info: 'Answered with an error, usually a missing or wrong parameter' })}
+    ${kpi({ label: 'Callers per day', value: c.callers, previous: p.callers, format: fmt.dec, info: 'Average unique callers (IP address and program) per day' })}
+    ${kpi({ label: 'Failed calls', value: c.errors, previous: p.errors, format: fmt.pct, lowerIsBetter: true, info: 'Answered with an error, usually a missing or invalid parameter' })}
   </div>
   <section class="card"><div class="panel-head"><h2>${esc(singleDay ? 'Calls by hour (India time)' : 'Calls by day')}</h2></div>
     ${trend}${singleDay ? '' : legend([{ name: 'This period', color: 'var(--s1)' }, { name: 'Previous period', color: 'var(--prev)', dashed: true }])}</section>
@@ -582,7 +582,7 @@ async function renderApi() {
     ${panel('api-ip', 'IP addresses', { rows: apiRowsOf('api_ip').filter((row) => row.key), keyLabel: 'IP address', columns: callColumns, empty: 'No IP addresses recorded in this period.' })}
     ${panel('api-network', 'Networks and hosting', { rows: apiRowsOf('api_network'), keyLabel: 'Network', keyFormat: (key) => key || '(unknown)', columns: callColumns.slice(0, 2) })}
   </div>
-  <section class="card"><div class="panel-head"><h2>Latest calls</h2><p>The last 7 days, newest first.${last ? ` Last call ${esc(ago(last))}.` : ''}</p></div>
+  <section class="card"><div class="panel-head"><h2>Latest calls</h2><p>Last 7 days, newest first.${last ? ` Last call ${esc(ago(last))}.` : ''}</p></div>
     ${recent.calls.length ? `<div class="table-scroll"><table><tr><th>Time</th><th>Answer</th><th style="text-align:left">Program</th><th style="text-align:left">Asked for</th><th style="text-align:left">Nearest timetable</th><th style="text-align:left">Place</th><th style="text-align:left">Network</th><th style="text-align:left">IP address</th></tr>${recent.calls.map((call) => `<tr><td>${esc(`${dateLabel(new Date(call.ts + IST_MS).toISOString().slice(0, 10))} ${timeLabel(call.ts)}`)}</td><td>${esc(call.status)}${call.error ? ` <span class="badge">${esc(call.error)}</span>` : ''}</td><td style="text-align:left">${esc(call.client)}${call.origin ? ` · ${esc(call.origin)}` : ''}</td><td style="text-align:left">${esc([call.mode || '', call.method || '', call.has_date ? 'chosen date' : 'today'].filter(Boolean).join(' · '))}</td><td style="text-align:left">${esc(call.timetable ? placeName(call.timetable) : '')}</td><td style="text-align:left">${esc(place(call))}</td><td style="text-align:left">${esc(call.network ?? '')}</td><td style="text-align:left" class="mono">${esc(call.ip ?? '')}</td></tr>`).join('')}</table></div>` : '<p class="empty">No calls in the last 7 days.</p>'}</section>`;
 }
 
@@ -592,9 +592,9 @@ async function renderApi() {
 const VISITOR_PAGE = 50;
 const STAGES = [
   { key: 'all', name: 'Arrived', detail: 'Opened any page' },
-  { key: 'timetable', name: 'Saw a timetable', detail: 'A prayer timetable was shown' },
-  { key: 'feature', name: 'Used a feature', detail: 'Search, date, share, export, preferences or similar' },
-  { key: 'keep', name: 'Set up to return', detail: 'Saved a place, turned on reminders or installed the app' },
+  { key: 'timetable', name: 'Saw a timetable', detail: 'Viewed a prayer timetable' },
+  { key: 'feature', name: 'Used a feature', detail: 'Search, date, share, export, preferences and similar' },
+  { key: 'keep', name: 'Set up to return', detail: 'Saved a location, enabled reminders or installed the app' },
 ];
 const FEATURES = new Set(['search', 'search_no_results', 'location_dialog', 'detect_location', 'share', 'export_open', 'export_csv', 'export_image', 'view', 'date_change', 'settings_open', 'about_times', 'credits', 'report_open', 'report_email', 'report_copy', 'save_location', 'unsave_location', 'reminders', 'test_notification', 'install', 'app_installed', 'theme', 'text_size', 'time_format', 'prayer_alert_view']);
 const PROBLEMS = new Set(['timetable_error', 'search_no_results', 'not_found', 'js_error', 'offline']);
@@ -604,7 +604,7 @@ const shortId = (id) => String(id ?? '').slice(-6);
 const istDayOf = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 10);
 const placeOf = (row) => [row.city, row.region && row.region !== row.city ? row.region : ''].filter(Boolean).join(', ') || countryName(row.country);
 const deviceOf = (row) => [row.device, row.os, row.browser].filter(Boolean).join(' · ');
-const stageOf = (row) => (row.k ? ['keep', 'Set up to return'] : row.a ? ['feature', 'Used a feature'] : row.t ? ['timetable', 'Saw a timetable'] : ['none', 'Left early']);
+const stageOf = (row) => (row.k ? ['keep', 'Set up to return'] : row.a ? ['feature', 'Used a feature'] : row.t ? ['timetable', 'Saw a timetable'] : ['none', 'Arrived only']);
 
 /** Visitors and stages read raw data, so the period is capped at 93 days (its last 93). */
 function visitorPeriod() {
@@ -619,7 +619,10 @@ async function loadVisitors({ append = false } = {}) {
   const key = `${state.site}|${from}|${to}|${v.q}|${v.stage}|${v.sort}`;
   if (!append && v.key === key && v.rows.length) return v;
   const offset = append ? v.rows.length : 0;
-  const data = await api('visitors', { from, to, site: state.site, q: v.q, stage: v.stage, sort: v.sort, offset });
+  // Place names live on this page, so a search for "Tirur" also sends the matching timetable ids.
+  const needle = v.q.toLowerCase();
+  const tt = needle.length >= 3 ? [...new Set([...state.places].filter(([, name]) => name.toLowerCase().includes(needle)).map(([id]) => String(id)))].slice(0, 200).join(',') : '';
+  const data = await api('visitors', { from, to, site: state.site, q: v.q, tt, stage: v.stage, sort: v.sort, offset });
   v.rows = append ? [...v.rows, ...data.visitors] : data.visitors; v.total = data.total; v.key = key;
   return v;
 }
@@ -643,18 +646,18 @@ function renderJourney(j) {
     return `<button class="stage${state.visitors.stage === stage.key ? ' selected' : ''}" data-stage="${stage.key}" aria-pressed="${state.visitors.stage === stage.key}">
       <span class="stage-name"><b>${index + 1}. ${esc(stage.name)}</b><small>${esc(stage.detail)}</small></span>
       <span class="stage-bar"><span style="width:${width.toFixed(1)}%"></span></span>
-      <span class="stage-count"><b>${esc(fmt.n(value))}</b><small>${esc(pct(value, all))} of visitors</small></span>
-      <span class="stage-step">${index ? `${esc(pct(value, previous))} of step ${index}${lost > 0 ? `<small>${esc(fmt.n(lost))} stopped here</small>` : ''}` : '<small>Everyone counted</small>'}</span>
+      <span class="stage-count"><b>${esc(fmt.n(value))}</b><small>${esc(pct(value, all))} of all</small></span>
+      <span class="stage-step">${index ? `${esc(pct(value, previous))} of step ${index}${lost > 0 ? `<small>${esc(fmt.n(lost))} dropped</small>` : ''}` : '<small>Base</small>'}</span>
     </button>`;
   }).join('');
   const returned = counts.returned ?? 0;
   const dropChip = (key, label, value) => `<button class="chip${state.visitors.stage === key ? ' selected' : ''}" data-stage="${key}" aria-pressed="${state.visitors.stage === key}">${esc(label)} <b>${esc(fmt.n(value))}</b></button>`;
-  return `<section class="card"><div class="panel-head"><h2>Journey stages</h2><p>Different visitors in the period and how far each one went. Every stage counts only visitors who also reached the one before it. Choose a stage to list those visitors below.</p></div>
+  return `<section class="card"><div class="panel-head"><h2>Journey stages</h2><p>Unique visitors in the selected period by the furthest stage reached. Each stage includes only visitors who reached the previous one. Select a stage to list its visitors.</p></div>
     <div class="stages">${rows}</div>
     <div class="chips" role="group" aria-label="More groups">
-      ${dropChip('returned', 'Came back on another day', returned)}
-      ${dropChip('no_timetable', 'Left without seeing a timetable', counts.no_timetable ?? 0)}
-      ${dropChip('timetable_only', 'Saw a timetable, used nothing else', counts.timetable_only ?? 0)}
+      ${dropChip('returned', 'Returned on another day', returned)}
+      ${dropChip('no_timetable', 'No timetable viewed', counts.no_timetable ?? 0)}
+      ${dropChip('timetable_only', 'Timetable only, no feature used', counts.timetable_only ?? 0)}
     </div></section>`;
 }
 
@@ -665,18 +668,19 @@ function visitorRows(rows) {
     return `<tr class="clickable" data-visitor="${esc(row.visitor_id)}" tabindex="0">
       <td style="text-align:left"><span class="who"><span class="avatar" aria-hidden="true">${esc(shortId(row.visitor_id).slice(0, 2).toUpperCase())}</span><span><b class="mono">${esc(shortId(row.visitor_id))}</b>${newHere ? ' <span class="badge">new</span>' : ''}${row.app ? ' <span class="badge">app</span>' : ''}<small>${esc(row.channel ?? '')}${row.referrer_host ? ` · ${esc(row.referrer_host)}` : ''}</small></span></span></td>
       <td>${esc(ago(row.last_ts))}</td><td>${esc(fmt.n(row.visits))}</td><td>${esc(fmt.n(row.days))}</td><td>${esc(fmt.n(row.pageviews))}</td><td>${esc(fmt.n(row.actions))}</td><td>${esc(fmt.dur(row.engaged_ms))}</td>
-      <td style="text-align:left"><span class="pill ${stageKey}">${esc(stageName)}</span>${row.days >= 2 && row.t ? ' <span class="badge">came back</span>' : ''}</td>
+      <td style="text-align:left"><span class="pill ${stageKey}">${esc(stageName)}</span>${row.days >= 2 && row.t ? ' <span class="badge">returned</span>' : ''}</td>
+      <td style="text-align:left" class="timetable-cell">${row.last_timetable ? `<b>${esc(placeName(row.last_timetable))}</b>${row.top_timetable && row.top_timetable !== row.last_timetable ? `<small>Most viewed: ${esc(placeName(row.top_timetable))}</small>` : ''}` : '<span class="muted">None</span>'}</td>
       <td style="text-align:left">${esc(placeOf(row))}</td><td style="text-align:left">${esc(deviceOf(row))}</td><td style="text-align:left" class="mono">${esc(row.ip ?? '')}</td></tr>`;
   }).join('');
 }
 
 function renderVisitorList() {
   const v = state.visitors;
-  const stage = [...STAGES, { key: 'returned', name: 'Came back on another day' }, { key: 'no_timetable', name: 'Left without seeing a timetable' }, { key: 'timetable_only', name: 'Saw a timetable, used nothing else' }].find((item) => item.key === v.stage);
+  const stage = [...STAGES, { key: 'returned', name: 'Returned on another day' }, { key: 'no_timetable', name: 'No timetable viewed' }, { key: 'timetable_only', name: 'Timetable only, no feature used' }].find((item) => item.key === v.stage);
   const filters = [v.stage !== 'all' ? `<button class="chip selected" data-stage="all" aria-label="Clear the stage filter">${esc(stage?.name ?? v.stage)} ✕</button>` : '', v.q ? `<span class="chip">Matching “${esc(v.q)}”</span>` : ''].join('');
   const head = `<p class="list-summary"><b>${esc(fmt.n(v.total))}</b> ${v.total === 1 ? 'visitor' : 'visitors'} ${filters}</p>`;
-  if (!v.rows.length) return `${head}<p class="empty">${v.q || v.stage !== 'all' ? 'No visitors match.' : 'No visitors in this period yet.'}</p>`;
-  return `${head}<div class="table-scroll"><table class="visitors"><tr><th style="text-align:left">Visitor</th><th>Last seen</th><th>Visits</th><th>Days</th><th>Pages</th><th>Actions</th><th>Engaged</th><th style="text-align:left">Furthest stage</th><th style="text-align:left">Place</th><th style="text-align:left">Device</th><th style="text-align:left">IP address</th></tr>${visitorRows(v.rows)}</table></div>
+  if (!v.rows.length) return `${head}<p class="empty">${v.q || v.stage !== 'all' ? 'No matching visitors.' : 'No visitors in the selected period.'}</p>`;
+  return `${head}<div class="table-scroll"><table class="visitors"><tr><th style="text-align:left">Visitor</th><th>Last seen</th><th>Visits</th><th>Days</th><th>Pages</th><th>Actions</th><th>Engaged</th><th style="text-align:left">Furthest stage</th><th style="text-align:left" title="Last timetable viewed in the selected period. The most viewed one is shown below when it differs.">Timetable</th><th style="text-align:left">Place</th><th style="text-align:left">Device</th><th style="text-align:left">IP address</th></tr>${visitorRows(v.rows)}</table></div>
     ${v.rows.length < v.total ? `<div class="table-foot"><button class="link-button" data-more-visitors>Show ${esc(fmt.n(Math.min(VISITOR_PAGE, v.total - v.rows.length)))} more</button><span class="muted">${esc(fmt.n(v.rows.length))} of ${esc(fmt.n(v.total))}</span></div>` : ''}`;
 }
 
@@ -686,8 +690,8 @@ async function renderVisitors() {
   const sorts = { recent: 'Latest', visits: 'Most visits', time: 'Most time', pages: 'Most pages', actions: 'Most actions' };
   status(`Visitors · ${from === to ? dateLabel(from, { day: 'numeric', month: 'short', year: 'numeric' }) : `${dateLabel(from)} to ${dateLabel(to, { day: 'numeric', month: 'short', year: 'numeric' })}`} (India time)${capped ? ' · the last 93 days of the chosen period' : ''}`);
   return `${renderJourney(j)}
-  <section class="card"><div class="panel-head"><h2>Visitors</h2><p>One row per device. Choose a visitor to see every visit, page and action in order.</p></div>
-    <div class="list-tools"><input type="search" id="visitor-search" placeholder="Search by visitor number, IP address, town, network, device or source" aria-label="Search visitors" value="${esc(state.visitors.q)}">
+  <section class="card"><div class="panel-head"><h2>Visitors</h2><p>One row per device. Select a visitor to view their full history.</p></div>
+    <div class="list-tools"><input type="search" id="visitor-search" placeholder="Search by timetable, visitor ID, IP address, town, network, device or source" aria-label="Search visitors" value="${esc(state.visitors.q)}">
       <div class="segmented" role="group" aria-label="Order">${Object.entries(sorts).map(([key, name]) => `<button data-sort="${key}" aria-pressed="${state.visitors.sort === key}">${esc(name)}</button>`).join('')}</div></div>
     <div id="visitor-list">${renderVisitorList()}</div></section>`;
 }
@@ -714,10 +718,10 @@ function visitStages(visit) {
   const keeps = events.filter(isKeep);
   const problems = events.filter((event) => PROBLEMS.has(event.name));
   const steps = [`<span class="step">Arrived${visit.channel ? ` via ${esc(visit.channel)}` : ''}${visit.referrer_host ? ` (${esc(visit.referrer_host)})` : ''}</span>`];
-  if (timetables.length) steps.push(`<span class="step timetable">Saw ${esc(timetables.length === 1 ? timetables[0] : `${timetables.length} timetables`)}</span>`);
-  if (features.length) steps.push(`<span class="step feature">Used ${esc(features.length === 1 ? eventName(features[0].name).toLowerCase() : `${features.length} features`)}</span>`);
+  if (timetables.length) steps.push(`<span class="step timetable">Viewed ${esc(timetables.length === 1 ? timetables[0] : `${timetables.length} timetables`)}</span>`);
+  if (features.length) steps.push(`<span class="step feature">${esc(features.length === 1 ? eventName(features[0].name) : `Used ${features.length} features`)}</span>`);
   if (keeps.length) steps.push(`<span class="step keep">${esc(keeps.map((event) => eventName(event.name)).filter((name, index, list) => list.indexOf(name) === index).join(', '))}</span>`);
-  steps.push(`<span class="step">Left from ${esc(visit.exit_path || visit.entry_path || '/')}</span>`);
+  steps.push(`<span class="step">Exited at ${esc(visit.exit_path || visit.entry_path || '/')}</span>`);
   return `<div class="steps">${steps.join('<span class="arrow" aria-hidden="true">→</span>')}${problems.length ? ` <span class="pill problem">! ${esc(fmt.n(problems.length))} ${problems.length === 1 ? 'problem' : 'problems'}</span>` : ''}</div>`;
 }
 
@@ -725,7 +729,7 @@ function visitItems(visit) {
   const filter = state.timeline;
   const items = [];
   if (filter === 'all' || filter === 'pages') {
-    for (const view of visit.pageviews_list) items.push({ ts: view.ts, kind: 'page', html: `${view.resumed ? 'Came back to' : 'Opened'} <b>${esc(view.path)}</b>${view.title ? ` <span class="muted">${esc(view.title)}</span>` : ''}<small>${esc(fmt.dur(view.engaged_ms))} engaged · scrolled ${esc(view.scroll ?? 0)}%</small>` });
+    for (const view of visit.pageviews_list) items.push({ ts: view.ts, kind: 'page', html: `${view.resumed ? 'Returned to' : 'Viewed'} <b>${esc(view.path)}</b>${view.title ? ` <span class="muted">${esc(view.title)}</span>` : ''}<small>${esc(fmt.dur(view.engaged_ms))} engaged · scrolled ${esc(view.scroll ?? 0)}%</small>` });
   }
   for (const event of visit.events_list) {
     if (event.name === 'vital') continue;
@@ -734,7 +738,7 @@ function visitItems(visit) {
     if (show) items.push({ ts: event.ts, kind, html: eventText(event) });
   }
   items.sort((a, b) => a.ts - b.ts);
-  if (!items.length) return '<p class="muted small">Nothing of this kind in this visit.</p>';
+  if (!items.length) return '<p class="muted small">No matching items in this visit.</p>';
   return `<ol class="journey">${items.map((item) => `<li class="${item.kind}"><span class="dot" aria-hidden="true">${item.kind === 'problem' ? '!' : ''}</span><time>${esc(timeLabel(item.ts, true))}<small>${esc(offset(item.ts - visit.start_ts))}</small></time><span>${item.html}</span></li>`).join('')}</ol>`;
 }
 
@@ -803,39 +807,42 @@ async function renderVisitor() {
   try {
     profile = state.profile?.id === state.visitorId ? state.profile : await loadProfile(state.visitorId);
   } catch (error) {
-    if (error.message === 'not_found') return `<button class="link-button" data-back-visitors>← All visitors</button><p class="notice warn">No visits recorded for this visitor.</p>`;
+    if (error.message === 'not_found') return `<button class="link-button" data-back-visitors>← All visitors</button><p class="notice warn">No visits found for this visitor ID.</p>`;
     throw error;
   }
   const t = profile.totals;
-  status(`Visitor ${shortId(profile.id)} · all time, every site`);
+  status(`Visitor ${shortId(profile.id)} · all time, all sites`);
   const loaded = profile.sessions.flatMap((visit) => visit.events_list);
   const count = (list) => [...list.reduce((map, key) => map.set(key, (map.get(key) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const timetables = count(loaded.filter((event) => event.name === 'timetable').map((event) => placeName(event.label)));
+  // Visits are newest first, and events oldest first within a visit.
+  const lastViewed = profile.sessions.map((visit) => visit.events_list.filter((event) => event.name === 'timetable').at(-1)).find(Boolean);
   const features = count(loaded.filter((event) => FEATURES.has(event.name)).map((event) => eventName(event.name)));
-  const chips = (list) => (list.length ? list.slice(0, 12).map(([name, n]) => `<span class="chip">${esc(name)} <b>${esc(fmt.n(n))}</b></span>`).join('') : '<span class="muted small">None in these visits</span>');
+  const chips = (list) => (list.length ? list.slice(0, 12).map(([name, n]) => `<span class="chip">${esc(name)} <b>${esc(fmt.n(n))}</b></span>`).join('') : '<span class="muted small">None</span>');
   const filters = { all: 'Everything', pages: 'Pages', timetables: 'Timetables', features: 'Features', problems: 'Problems' };
   return `<button class="link-button back" data-back-visitors>← All visitors</button>
   <section class="card profile-head">
     <div class="who big"><span class="avatar" aria-hidden="true">${esc(shortId(profile.id).slice(0, 2).toUpperCase())}</span><div>
       <h2>Visitor <span class="mono">${esc(shortId(profile.id))}</span> ${t.days >= 2 ? '<span class="badge">returning</span>' : '<span class="badge">one day</span>'}${t.app ? ' <span class="badge">installed app</span>' : ''}</h2>
+      ${lastViewed ? `<p class="follows">Last viewed timetable: <b>${esc(placeName(lastViewed.label))}</b> <span class="muted">${esc(ago(lastViewed.ts))}</span>${timetables[0] && timetables[0][0] !== placeName(lastViewed.label) ? ` · Most viewed: <b>${esc(timetables[0][0])}</b>` : ''}</p>` : '<p class="muted">No timetable viewed in the visits below.</p>'}
       <p class="muted">First seen ${esc(dateLabel(istDayOf(t.firstSeen), { day: 'numeric', month: 'long', year: 'numeric' }))} at ${esc(timeLabel(t.firstSeen))} · last seen ${esc(ago(t.last_ts))}</p>
-      <p class="muted small">Visitor number <span class="mono">${esc(profile.id)}</span>: a random number kept in one browser on one device.</p></div></div>
-    <div class="actions-row"><button class="button secondary" data-copy="${esc(profile.id)}">Copy visitor number</button><button class="button secondary" data-download-visitor>Download as JSON</button></div>
+      <p class="muted small">Visitor ID <span class="mono">${esc(profile.id)}</span> (random, stored in one browser on one device)</p></div></div>
+    <div class="actions-row"><button class="button secondary" data-copy="${esc(profile.id)}">Copy visitor ID</button><button class="button secondary" data-download-visitor>Download as JSON</button></div>
   </section>
   <div class="kpis">
-    ${kpi({ label: 'Visits', value: t.visits })}${kpi({ label: 'Days with a visit', value: t.days })}${kpi({ label: 'Page views', value: t.pageviews })}
-    ${kpi({ label: 'Actions', value: t.actions, info: 'Taps on features, such as search, date, share or reminders' })}${kpi({ label: 'Engaged time', value: t.engaged_ms, format: fmt.dur })}${kpi({ label: 'Engaged per visit', value: t.visits ? t.engaged_ms / t.visits : NaN, format: fmt.dur })}
+    ${kpi({ label: 'Visits', value: t.visits })}${kpi({ label: 'Active days', value: t.days })}${kpi({ label: 'Page views', value: t.pageviews })}
+    ${kpi({ label: 'Actions', value: t.actions, info: 'Feature use, such as search, date, share or reminders' })}${kpi({ label: 'Engaged time', value: t.engaged_ms, format: fmt.dur })}${kpi({ label: 'Engaged per visit', value: t.visits ? t.engaged_ms / t.visits : NaN, format: fmt.dur })}
   </div>
-  <section class="card"><div class="panel-head"><h2>When they came</h2><p>The last 26 weeks, India time. Point at a day for details.</p></div>${activityCalendar(profile.days)}</section>
-  <section class="card"><div class="panel-head"><h2>Seen with</h2><p>Over all visits, most frequent first.</p></div>
+  <section class="card"><div class="panel-head"><h2>Activity</h2><p>Last 26 weeks, India time.</p></div>${activityCalendar(profile.days)}</section>
+  <section class="card"><div class="panel-head"><h2>Details</h2><p>All visits, most frequent first.</p></div>
     <div class="seen-grid">
       ${seenList('Places', profile.seen.places)}${seenList('Devices', profile.seen.devices)}${seenList('Networks', profile.seen.networks)}
-      ${seenList('IP addresses', profile.seen.addresses, { mono: true, format: (key) => key || '(not recorded)' })}${seenList('How they arrived', profile.seen.sources)}${seenList('First page of each visit', profile.seen.entries)}
+      ${seenList('IP addresses', profile.seen.addresses, { mono: true, format: (key) => key || '(not recorded)' })}${seenList('Sources', profile.seen.sources)}${seenList('Landing pages', profile.seen.entries)}
     </div></section>
-  <section class="card"><div class="panel-head"><h2>Interests</h2><p>In the ${esc(fmt.n(profile.sessions.length))} ${profile.sessions.length === 1 ? 'visit' : 'visits'} below.</p></div>
+  <section class="card"><div class="panel-head"><h2>Timetables and features</h2><p>From the ${esc(fmt.n(profile.sessions.length))} ${profile.sessions.length === 1 ? 'visit' : 'visits'} below.</p></div>
     <h3 class="sub">Timetables</h3><div class="chips">${chips(timetables)}</div>
     <h3 class="sub">Features used</h3><div class="chips">${chips(features)}</div></section>
-  <section class="card"><div class="panel-head"><h2>Every visit, step by step</h2><p>Newest first. Each visit shows its stages, then every page and action with the time since the visit began.</p></div>
+  <section class="card"><div class="panel-head"><h2>Visit history</h2><p>Newest first. Each visit lists its stages, then each page view and action with the time elapsed.</p></div>
     <div class="list-tools"><div class="segmented" role="group" aria-label="Show">${Object.entries(filters).map(([key, name]) => `<button data-timeline="${key}" aria-pressed="${state.timeline === key}">${esc(name)}</button>`).join('')}</div>
       <label class="check"><input type="checkbox" id="show-speed" ${state.showSpeed ? 'checked' : ''}> Show page speed</label></div>
     <div id="timeline">${renderTimeline(profile)}</div>
@@ -854,16 +861,16 @@ async function renderLive() {
   const data = state.live = await api('live', { site: state.site });
   const minutes = data.perMinute;
   return `<div class="grid">
-    <section class="card"><div class="panel-head"><h2><span class="pulse" aria-hidden="true"></span>On the site now</h2><p>Different visitors with a page view or action in the last 5 minutes. Updates every 30 seconds.</p></div>
+    <section class="card"><div class="panel-head"><h2><span class="pulse" aria-hidden="true"></span>Active visitors</h2><p>Unique visitors with a page view or action in the last 5 minutes. Refreshes every 30 seconds.</p></div>
       <div class="live-number">${esc(fmt.n(data.active))}</div></section>
     <section class="card"><div class="panel-head"><h2>Page views in the last 30 minutes</h2></div>
       ${chart('live', { kind: 'bars', label: 'Page views per minute', labels: minutes.map((m) => m.minute), values: minutes.map((m) => m.pageviews), xLabel: (minute) => `-${30 - minute}m`, tip: (minute) => timeLabel(data.now - (30 - minute) * 60000), height: 160, every: 5 })}</section>
   </div>
   <div class="grid">
-    ${panel('l-pages', 'Pages being viewed', { rows: data.pages.map((row) => ({ ...row, sessions: row.visitors })), keyLabel: 'Page', columns: [{ label: 'Visitors', value: (row) => row.visitors, format: fmt.n }], empty: 'Nobody in the last 5 minutes.' })}
-    <section class="card"><div class="panel-head"><h2>Latest actions</h2><p>The last three hours.</p></div>${data.events.length ? `<div class="table-scroll"><table><tr><th>Time</th><th style="text-align:left">Action</th><th style="text-align:left">Detail</th></tr>${data.events.slice(0, 25).map((event) => `<tr class="clickable" data-session="${esc(event.session_id)}" tabindex="0"><td style="text-align:left">${esc(timeLabel(event.ts))}</td><td style="text-align:left">${esc(eventName(event.name))}</td><td style="text-align:left">${esc(event.name === 'timetable' ? placeName(event.label) : event.label ?? '')}</td></tr>`).join('')}</table></div>` : '<p class="empty">No actions in the last three hours.</p>'}</section>
+    ${panel('l-pages', 'Pages in view', { rows: data.pages.map((row) => ({ ...row, sessions: row.visitors })), keyLabel: 'Page', columns: [{ label: 'Visitors', value: (row) => row.visitors, format: fmt.n }], empty: 'No active visitors in the last 5 minutes.' })}
+    <section class="card"><div class="panel-head"><h2>Latest actions</h2><p>Last 3 hours.</p></div>${data.events.length ? `<div class="table-scroll"><table><tr><th>Time</th><th style="text-align:left">Action</th><th style="text-align:left">Detail</th></tr>${data.events.slice(0, 25).map((event) => `<tr class="clickable" data-session="${esc(event.session_id)}" tabindex="0"><td style="text-align:left">${esc(timeLabel(event.ts))}</td><td style="text-align:left">${esc(eventName(event.name))}</td><td style="text-align:left">${esc(event.name === 'timetable' ? placeName(event.label) : event.label ?? '')}</td></tr>`).join('')}</table></div>` : '<p class="empty">No actions in the last 3 hours.</p>'}</section>
   </div>
-  <section class="card"><div class="panel-head"><h2>Latest visits</h2><p>The last 24 hours, newest first. Choose a visit to see every page and action in it.</p></div>
+  <section class="card"><div class="panel-head"><h2>Latest visits</h2><p>Last 24 hours, newest first. Select a visit to view its pages and actions.</p></div>
     ${data.sessions.length ? `<div class="table-scroll"><table><tr><th>Started</th><th style="text-align:left">First page</th><th>Pages</th><th>Engaged</th><th style="text-align:left">Came from</th><th style="text-align:left">Place</th><th style="text-align:left">Device</th><th style="text-align:left">IP address</th></tr>${data.sessions.map((visit) => `<tr class="clickable" data-session="${esc(visit.id)}" tabindex="0"><td>${esc(timeLabel(visit.start_ts))}</td><td style="text-align:left">${esc(visit.entry_path)}${visit.new_visitor ? ' <span class="badge">new</span>' : ''}${visit.app ? ' <span class="badge">app</span>' : ''}</td><td>${esc(fmt.n(visit.pageviews))}</td><td>${esc(fmt.dur(visit.engaged_ms))}</td><td style="text-align:left">${esc(visit.channel)}${visit.referrer_host ? ` · ${esc(visit.referrer_host)}` : ''}</td><td style="text-align:left">${esc([visit.city, visit.region].filter(Boolean).join(', ') || countryName(visit.country))}</td><td style="text-align:left">${esc(`${visit.device} · ${visit.os} · ${visit.browser}`)}</td><td style="text-align:left" class="mono">${esc(visit.ip ?? '')}</td></tr>`).join('')}</table></div>` : '<p class="empty">No visits in the last 24 hours.</p>'}</section>`;
 }
 
@@ -879,7 +886,7 @@ async function openSession(id) {
     ].sort((a, b) => a.ts - b.ts);
     const fact = (label, value) => (value ? `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>` : '');
     $('session-title').textContent = `Visit on ${dateLabel(new Date(session.start_ts + IST_MS).toISOString().slice(0, 10), { day: 'numeric', month: 'long' })} at ${timeLabel(session.start_ts)}`;
-    $('session-body').innerHTML = `<p><button class="button secondary" data-visitor="${esc(session.visitor_id)}">See everything this visitor did →</button></p><dl class="facts">${fact('Visitor', session.new_visitor ? 'First visit' : 'Returning')}${fact('Came from', [session.channel, session.referrer_host].filter(Boolean).join(' · '))}${fact('Campaign', [session.utm_source, session.utm_medium, session.utm_campaign].filter(Boolean).join(' / '))}${fact('Place', [session.city, session.region, countryName(session.country)].filter(Boolean).join(', '))}${fact('Network', session.network)}${fact('IP address', session.ip)}${fact('Device', `${session.device} · ${session.os} · ${session.browser}`)}${fact('Screen', session.screen)}${fact('Language', session.lang)}${fact('Opened in', session.app ? 'Installed app' : 'Browser')}${fact('Engaged time', fmt.dur(session.engaged_ms))}</dl>
+    $('session-body').innerHTML = `<p><button class="button secondary" data-visitor="${esc(session.visitor_id)}">View visitor history →</button></p><dl class="facts">${fact('Visitor', session.new_visitor ? 'First visit' : 'Returning')}${fact('Came from', [session.channel, session.referrer_host].filter(Boolean).join(' · '))}${fact('Campaign', [session.utm_source, session.utm_medium, session.utm_campaign].filter(Boolean).join(' / '))}${fact('Place', [session.city, session.region, countryName(session.country)].filter(Boolean).join(', '))}${fact('Network', session.network)}${fact('IP address', session.ip)}${fact('Device', `${session.device} · ${session.os} · ${session.browser}`)}${fact('Screen', session.screen)}${fact('Language', session.lang)}${fact('Opened in', session.app ? 'Installed app' : 'Browser')}${fact('Engaged time', fmt.dur(session.engaged_ms))}</dl>
       <ol class="timeline">${items.map((item) => `<li><time>${esc(timeLabel(item.ts, true))}</time><span>${item.html}</span></li>`).join('')}</ol>`;
   } catch (error) {
     $('session-body').innerHTML = `<p class="error-text">${esc(error.message)}</p>`;
@@ -898,24 +905,24 @@ async function renderData() {
         <div><dt>Data since</dt><dd>${esc(health.firstDay ? dateLabel(health.firstDay, { day: 'numeric', month: 'long', year: 'numeric' }) : 'None yet')}</dd></div>
         <div><dt>Storage version</dt><dd>${esc(health.schemaVersion)}</dd></div>
       </dl></section>
-    <section class="card"><div class="panel-head"><h2>Download raw data</h2><p>Every visit, page view, action or API call in the chosen period as a spreadsheet (CSV), up to 93 days at a time and 100,000 rows. Keep copies, or analyse them in Excel or Google Sheets.</p></div>
+    <section class="card"><div class="panel-head"><h2>Download raw data</h2><p>Export visits, page views, actions or API calls for the selected period as CSV (up to 93 days and 100,000 rows per file).</p></div>
       <div class="actions-row">${['sessions', 'pageviews', 'events', 'api_calls'].map((table) => `<button class="button secondary" data-export="${table}" ${spanDays > 93 ? 'disabled' : ''}>${{ sessions: 'Visits', pageviews: 'Page views', events: 'Actions', api_calls: 'API calls' }[table]}</button>`).join('')}</div>
       ${spanDays > 93 ? '<p class="muted">Choose a period of 93 days or less.</p>' : ''}</section>
-    <section class="card"><div class="panel-head"><h2>Leave out your own visits</h2><p>Open each link once on every phone and computer you use. That device is then not counted. This page has already done it for api.azantimes.in on this device.</p></div>
+    <section class="card"><div class="panel-head"><h2>Exclude your devices</h2><p>Open each link once on every device you use to stop counting its visits. This device is already excluded on api.azantimes.in.</p></div>
       <div class="actions-row"><a class="button secondary" href="https://azantimes.in/?beat=off" target="_blank" rel="noopener">azantimes.in on this device</a><a class="button secondary" href="https://api.azantimes.in/?beat=off" target="_blank" rel="noopener">api.azantimes.in on this device</a></div>
-      <p class="muted">To be counted again, use the same address with ?beat=on.</p></section>
-    <section class="card"><div class="panel-head"><h2>Rebuild daily summaries</h2><p>Reports read one summary per finished day, made an hour after midnight. If a summary ever looks wrong, rebuild the chosen period from the raw data. Nothing is deleted.</p></div>
+      <p class="muted">To include a device again, open the same address with ?beat=on.</p></section>
+    <section class="card"><div class="panel-head"><h2>Rebuild daily summaries</h2><p>Reports use one summary per completed day, created at 01:00 India time. If a summary looks wrong, rebuild the selected period from raw data. No data is deleted.</p></div>
       <div class="actions-row"><button class="button secondary" id="rebuild">Rebuild ${esc(from)} to ${esc(to)}</button></div></section>
     <section class="card" style="grid-column:1/-1"><div class="panel-head"><h2>How the numbers are counted</h2></div>
       <dl class="facts" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px 24px">
-        <div><dt>Visitor</dt><dd>One browser on one device, known by a random number stored in it. Clearing the browser’s data, or using another browser, counts as a new visitor. No name or email address is kept. The IP address of each visit is kept with it, to understand use and to find and block misuse.</dd></div>
-        <div><dt>Visit (session)</dt><dd>Starts with the first page view and ends after 30 minutes without activity. Coming back to a tab or the installed app after that starts a new visit.</dd></div>
-        <div><dt>Page view</dt><dd>Opening a page, or changing timetable inside the app (its address changes). Changing the date or the monthly view is an action, not a page view.</dd></div>
-        <div><dt>Bounce rate</dt><dd>Share of visits with one page view, no action and under 10 seconds of engaged time. It is the opposite of an engaged visit.</dd></div>
-        <div><dt>Engaged time</dt><dd>Time the page was on screen. It stops 5 minutes after the last tap, scroll or key, so a timetable left open on a screen does not count for hours.</dd></div>
-        <div><dt>DAU, WAU, MAU</dt><dd>Different visitors on a day, in the 7 days and in the 30 days up to that day. Stickiness is DAU divided by MAU.</dd></div>
-        <div><dt>Days and hours</dt><dd>India time (IST). The current day is counted live; earlier days come from their daily summary.</dd></div>
-        <div><dt>Not counted</dt><dd>Search engine robots and other automated tools, previews of the site on pages.dev, and devices left out above. Browsers that block scripts are not counted either.</dd></div>
+        <div><dt>Visitor</dt><dd>One browser on one device, identified by a random ID stored in the browser. Clearing browser data or switching browsers creates a new visitor. No name or email address is stored. The IP address is stored with each visit for usage analysis and misuse prevention.</dd></div>
+        <div><dt>Visit (session)</dt><dd>Starts with the first page view and ends after 30 minutes of inactivity. Returning after that starts a new visit.</dd></div>
+        <div><dt>Page view</dt><dd>Opening a page, or changing the timetable within the app. Changing the date or view is an action, not a page view.</dd></div>
+        <div><dt>Bounce rate</dt><dd>Share of visits with one page view, no action and under 10 seconds of engaged time.</dd></div>
+        <div><dt>Engaged time</dt><dd>Time the page was visible. It stops 5 minutes after the last tap, scroll or key press.</dd></div>
+        <div><dt>DAU, WAU, MAU</dt><dd>Unique visitors on a day, in the 7 days and in the 30 days ending that day. Stickiness is DAU divided by MAU.</dd></div>
+        <div><dt>Days and hours</dt><dd>India time (IST). The current day is calculated live; earlier days use their daily summary.</dd></div>
+        <div><dt>Not counted</dt><dd>Search engine bots and other automated tools, pages.dev previews, excluded devices, and browsers that block scripts.</dd></div>
       </dl></section>
     <section class="card"><div class="panel-head"><h2>Sign out</h2><p>Removes the token from this device.</p></div><button class="button secondary" id="sign-out">Sign out</button></section>
   </div>`;
@@ -1048,7 +1055,7 @@ $('view').addEventListener('click', async (event) => {
     return;
   }
   const copy = target.closest('[data-copy]');
-  if (copy) { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = 'Copied'; } catch { status('Copy is not allowed here; select the number instead.'); } return; }
+  if (copy) { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = 'Copied'; } catch { status('Copy failed. Select the ID and copy it manually.'); } return; }
   if (target.closest('[data-download-visitor]') && state.profile) {
     download(JSON.stringify(state.profile, null, 2), `azantimes-visitor-${state.profile.id}.json`, 'application/json'); return;
   }
@@ -1068,7 +1075,7 @@ $('view').addEventListener('click', async (event) => {
   if (target.id === 'rebuild') {
     const { from, to } = period();
     target.disabled = true; target.textContent = 'Rebuilding…';
-    try { await api('rebuild', { from, to }, { method: 'POST' }); state.stats = null; state.apiStats = null; status('Summaries cleared. They are rebuilt as you open the reports.'); target.textContent = 'Done'; } catch (error) { status(error.message); target.disabled = false; }
+    try { await api('rebuild', { from, to }, { method: 'POST' }); state.stats = null; state.apiStats = null; status('Summaries cleared. They will be rebuilt when reports are opened.'); target.textContent = 'Done'; } catch (error) { status(error.message); target.disabled = false; }
     return;
   }
   if (target.id === 'sign-out') signOut();

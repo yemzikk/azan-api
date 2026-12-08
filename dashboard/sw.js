@@ -1,38 +1,38 @@
 /* Azan static PWA. Updates come from the network; cached files are an offline fallback. */
-const VERSION = 'azan-v5-ffb6521ab371';
+const VERSION = 'azan-v5-eee37c54bdcc';
 const SHELL_CACHE = `${VERSION}-shell`;
 const DATA_CACHE = `${VERSION}-data`;
 const APP_ROOT = new URL('./', self.registration.scope);
 const appUrl = (path) => new URL(path, APP_ROOT).href;
 const SHELL_FILES = [
   'index.html',
-  'css/dashboard.css?v=ffb6521ab371',
-  'js/app.js?v=ffb6521ab371',
-  'js/prayer-data.js?v=ffb6521ab371',
-  'js/notifications.js?v=ffb6521ab371',
-  'js/export-image.js?v=ffb6521ab371',
-  'js/export-data.js?v=ffb6521ab371',
-  'js/brand-controls.js?v=ffb6521ab371',
-  'js/location-search.js?v=ffb6521ab371',
-  'js/beat.js?v=ffb6521ab371',
-  'css/brand-controls.css?v=ffb6521ab371',
-  'brand/azantimes-mark.svg?v=ffb6521ab371',
-  'brand/azantimes-logo-compact.svg?v=ffb6521ab371',
-  'brand/azantimes-logo-compact-light.svg?v=ffb6521ab371',
-  'brand/zikklabs-product-badge.svg?v=ffb6521ab371',
-  'brand/zikklabs-product-badge-light.svg?v=ffb6521ab371',
-  'fonts/atkinson-hyperlegible-next-latin.woff2?v=ffb6521ab371',
-  'favicon/site.webmanifest?v=ffb6521ab371',
-  'favicon/favicon.svg?v=ffb6521ab371',
-  'favicon/favicon.ico?v=ffb6521ab371',
-  'favicon/favicon-16x16.png?v=ffb6521ab371',
-  'favicon/favicon-32x32.png?v=ffb6521ab371',
-  'favicon/apple-touch-icon.png?v=ffb6521ab371',
-  'favicon/maskable-icon-512x512.png?v=ffb6521ab371',
-  'favicon/mstile-150x150.png?v=ffb6521ab371',
-  'favicon/safari-pinned-tab.svg?v=ffb6521ab371',
-  'favicon/android-chrome-192x192.png?v=ffb6521ab371',
-  'favicon/android-chrome-512x512.png?v=ffb6521ab371',
+  'css/dashboard.css?v=eee37c54bdcc',
+  'js/app.js?v=eee37c54bdcc',
+  'js/prayer-data.js?v=eee37c54bdcc',
+  'js/notifications.js?v=eee37c54bdcc',
+  'js/export-image.js?v=eee37c54bdcc',
+  'js/export-data.js?v=eee37c54bdcc',
+  'js/brand-controls.js?v=eee37c54bdcc',
+  'js/location-search.js?v=eee37c54bdcc',
+  'js/beat.js?v=eee37c54bdcc',
+  'css/brand-controls.css?v=eee37c54bdcc',
+  'brand/azantimes-mark.svg?v=eee37c54bdcc',
+  'brand/azantimes-logo-compact.svg?v=eee37c54bdcc',
+  'brand/azantimes-logo-compact-light.svg?v=eee37c54bdcc',
+  'brand/zikklabs-product-badge.svg?v=eee37c54bdcc',
+  'brand/zikklabs-product-badge-light.svg?v=eee37c54bdcc',
+  'fonts/atkinson-hyperlegible-next-latin.woff2?v=eee37c54bdcc',
+  'favicon/site.webmanifest?v=eee37c54bdcc',
+  'favicon/favicon.svg?v=eee37c54bdcc',
+  'favicon/favicon.ico?v=eee37c54bdcc',
+  'favicon/favicon-16x16.png?v=eee37c54bdcc',
+  'favicon/favicon-32x32.png?v=eee37c54bdcc',
+  'favicon/apple-touch-icon.png?v=eee37c54bdcc',
+  'favicon/maskable-icon-512x512.png?v=eee37c54bdcc',
+  'favicon/mstile-150x150.png?v=eee37c54bdcc',
+  'favicon/safari-pinned-tab.svg?v=eee37c54bdcc',
+  'favicon/android-chrome-192x192.png?v=eee37c54bdcc',
+  'favicon/android-chrome-512x512.png?v=eee37c54bdcc',
 ];
 const OWN_CACHE = /^(?:azan-|prayer-times-(?:kerala|api|offline)-)/;
 
@@ -140,7 +140,7 @@ self.addEventListener('message', (event) => {
     if (type === 'TEST_NOTIFICATION') {
       await self.registration.showNotification('Azan reminder', {
         body: 'Reminders work while the Azan page is open. Keep this tab open for prayer alerts.',
-        icon: appUrl('favicon/android-chrome-192x192.png?v=ffb6521ab371'),
+        icon: appUrl('favicon/android-chrome-192x192.png?v=eee37c54bdcc'),
         tag: 'azan-test',
         data: { url: APP_ROOT.href },
       });

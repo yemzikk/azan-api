@@ -1364,24 +1364,33 @@ async function journey(db, { from, to, sites = INSIGHTS_SITES } = {}) {
 }
 
 /** Visitors seen in [from, to], newest first or by another order, with search and stage filters. */
-async function listVisitors(db, { from, to, sites = INSIGHTS_SITES, q = '', stage = 'all', sort = 'recent', limit = 50, offset = 0 } = {}) {
+async function listVisitors(db, { from, to, sites = INSIGHTS_SITES, q = '', timetables = [], stage = 'all', sort = 'recent', limit = 50, offset = 0 } = {}) {
   await ensureSchema(db);
   const condition = JOURNEY_STAGES[stage] ?? JOURNEY_STAGES.all;
   const order = VISITOR_SORTS[sort] ?? VISITOR_SORTS.recent;
   const search = String(q ?? '').trim().toLowerCase().slice(0, 80);
+  // Timetable ids whose place name matches the search (the report page knows the names).
+  const named = JSON.stringify((Array.isArray(timetables) ? timetables : []).filter((id) => /^[\w.-]{1,80}$/.test(id)).slice(0, 200));
   const { results } = await db.prepare(`WITH ${visitorFlagsSQL(sites)},
+    tt AS (SELECT visitor_id, label, COUNT(*) AS n, MAX(ts) AS last FROM events
+      WHERE ts >= ?1 AND ts < ?2 AND site IN (${siteFilter(sites)}) AND name = 'timetable' AND label <> '' GROUP BY visitor_id, label),
+    ttr AS (SELECT visitor_id, label, ROW_NUMBER() OVER (PARTITION BY visitor_id ORDER BY last DESC) AS by_last,
+        ROW_NUMBER() OVER (PARTITION BY visitor_id ORDER BY n DESC, last DESC) AS by_count FROM tt),
     latest AS (SELECT visitor_id, site, city, region, country, network, device, os, browser, ip, channel, referrer_host, entry_path,
         ROW_NUMBER() OVER (PARTITION BY visitor_id ORDER BY start_ts DESC) AS rn FROM s),
     found AS (SELECT f.*, latest.site, latest.city, latest.region, latest.country, latest.network, latest.device, latest.os, latest.browser,
         latest.ip, latest.channel, latest.referrer_host, latest.entry_path,
-        (SELECT first_ts FROM visitors WHERE id = f.visitor_id) AS seen_first
+        (SELECT first_ts FROM visitors WHERE id = f.visitor_id) AS seen_first,
+        (SELECT label FROM ttr WHERE ttr.visitor_id = f.visitor_id AND by_last = 1) AS last_timetable,
+        (SELECT label FROM ttr WHERE ttr.visitor_id = f.visitor_id AND by_count = 1) AS top_timetable
       FROM f JOIN latest ON latest.visitor_id = f.visitor_id AND latest.rn = 1
       WHERE (${condition}) AND (?5 = '' OR f.visitor_id IN (SELECT visitor_id FROM s WHERE instr(lower(visitor_id || ' ' || COALESCE(ip, '') || ' ' ||
         COALESCE(city, '') || ' ' || COALESCE(region, '') || ' ' || COALESCE(network, '') || ' ' || COALESCE(device, '') || ' ' ||
         COALESCE(os, '') || ' ' || COALESCE(browser, '') || ' ' || COALESCE(channel, '') || ' ' || COALESCE(referrer_host, '') || ' ' ||
-        COALESCE(entry_path, '')), ?5) > 0)))
+        COALESCE(entry_path, '')), ?5) > 0)
+        OR f.visitor_id IN (SELECT visitor_id FROM tt WHERE instr(lower(replace(label, '_', ' ')), ?5) > 0 OR label IN (SELECT value FROM json_each(?6)))))
     SELECT *, COUNT(*) OVER () AS total FROM found ORDER BY ${order} LIMIT ?3 OFFSET ?4`)
-    .bind(istDayStart(from), istDayStart(to) + DAY_MS, Math.min(200, Math.max(1, limit)), Math.max(0, offset), search).all();
+    .bind(istDayStart(from), istDayStart(to) + DAY_MS, Math.min(200, Math.max(1, limit)), Math.max(0, offset), search, named).all();
   return { from, to, stage: JOURNEY_STAGES[stage] ? stage : 'all', sort: VISITOR_SORTS[sort] ? sort : 'recent', q: search, total: results[0]?.total ?? 0, visitors: results.map(({ total, ...row }) => row) };
 }
 
@@ -1636,7 +1645,7 @@ function createInsightsHandler({ store, now = () => Date.now(), origins = store.
         if (!period) return json(400, { error: 'bad_range', message: 'Visitors and their journey can be shown for up to 93 days at a time.' });
         if (view === 'journey') return json(200, await store.journey(db, { ...period, sites }));
         const param = (name) => url.searchParams.get(name) ?? undefined;
-        return json(200, await store.listVisitors(db, { ...period, sites, q: param('q'), stage: param('stage'), sort: param('sort'), offset: Number(param('offset')) || 0 }));
+        return json(200, await store.listVisitors(db, { ...period, sites, q: param('q'), timetables: (param('tt') ?? '').split(',').filter(Boolean), stage: param('stage'), sort: param('sort'), offset: Number(param('offset')) || 0 }));
       }
       if (view === 'visitor') {
         const id = String(url.searchParams.get('id') ?? '').slice(0, 40);
