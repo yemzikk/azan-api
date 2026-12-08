@@ -619,7 +619,7 @@ const insightsStore = (() => {
 // database is anything with the D1 interface: the real binding, or the Node SQLite adapter
 // in scripts/insights-dev-db.mjs for tests and the preview server.
 
-const INSIGHTS_SCHEMA_VERSION = 2;
+const INSIGHTS_SCHEMA_VERSION = 3;
 /**
  * Changes to tables that already exist, in order: MIGRATIONS[0] takes version 1 to 2, and so
  * on. INSIGHTS_SCHEMA always creates version 1; a new database then runs every migration.
@@ -627,6 +627,8 @@ const INSIGHTS_SCHEMA_VERSION = 2;
 const MIGRATIONS = [
   // 2: the IP address of each visit and API call (see the privacy policy).
   ['ALTER TABLE sessions ADD COLUMN ip TEXT', 'ALTER TABLE api_calls ADD COLUMN ip TEXT'],
+  // 3: one visitor's visits, found without reading the whole table.
+  ['CREATE INDEX IF NOT EXISTS sessions_visitor ON sessions (visitor_id, start_ts)'],
 ];
 const IST_OFFSET_MS = 19800000;
 const DAY_MS = 86400000;
@@ -1306,6 +1308,129 @@ async function live(db, { sites = INSIGHTS_SITES, now = Date.now() } = {}) {
   };
 }
 
+// ---------------------------------------------------------------------------------------
+// Visitors and their journey.
+
+/** Actions a visitor chooses to take in the app (not ones that happen to them). */
+const FEATURE_EVENTS = ['search', 'search_no_results', 'location_dialog', 'detect_location', 'share', 'export_open', 'export_csv',
+  'export_image', 'view', 'date_change', 'settings_open', 'about_times', 'credits', 'report_open', 'report_email', 'report_copy',
+  'save_location', 'unsave_location', 'reminders', 'test_notification', 'install', 'app_installed', 'theme', 'text_size',
+  'time_format', 'prayer_alert_view'];
+const quoted = (names) => names.map((name) => `'${name}'`).join(', ');
+/** Signs a visitor means to come back: a saved place, reminders switched on, the app installed. */
+const KEEP_CONDITION = "(name IN ('save_location', 'app_installed', 'prayer_alert_view') OR (name = 'reminders' AND label = 'on') OR (name = 'install' AND label = 'accepted'))";
+
+/** The stages of a visitor's journey in the period, each within the one before it. */
+const JOURNEY_STAGES = {
+  all: '1',
+  timetable: 't = 1',
+  feature: 't = 1 AND a = 1',
+  keep: 't = 1 AND a = 1 AND k = 1',
+  returned: 't = 1 AND days >= 2',
+  no_timetable: 't = 0',
+  timetable_only: 't = 1 AND a = 0',
+};
+const VISITOR_SORTS = {
+  recent: 'last_ts DESC',
+  visits: 'visits DESC, last_ts DESC',
+  time: 'engaged_ms DESC, last_ts DESC',
+  pages: 'pageviews DESC, last_ts DESC',
+  actions: 'actions DESC, last_ts DESC',
+};
+
+/** Per visitor in [?1, ?2): visits, days, totals and which journey stages were reached. */
+function visitorFlagsSQL(sites) {
+  const filter = `site IN (${siteFilter(sites)})`;
+  return `s AS (SELECT * FROM sessions WHERE start_ts >= ?1 AND start_ts < ?2 AND ${filter}),
+  ev AS (SELECT visitor_id, MAX(name = 'timetable') AS t, MAX(name IN (${quoted(FEATURE_EVENTS)})) AS a, MAX(${KEEP_CONDITION}) AS k,
+      SUM(name IN (${quoted(FEATURE_EVENTS)})) AS actions
+    FROM events WHERE ts >= ?1 AND ts < ?2 AND ${filter} AND name <> 'vital' GROUP BY visitor_id),
+  agg AS (SELECT visitor_id, COUNT(*) AS visits, COUNT(DISTINCT (start_ts + ${IST_OFFSET_MS}) / ${DAY_MS}) AS days,
+      SUM(pageviews) AS pageviews, SUM(engaged_ms) AS engaged_ms, MIN(start_ts) AS first_ts, MAX(end_ts) AS last_ts, MAX(app) AS app
+    FROM s GROUP BY visitor_id),
+  f AS (SELECT agg.*, COALESCE(ev.t, 0) AS t, COALESCE(ev.a, 0) AS a, COALESCE(ev.k, 0) AS k, COALESCE(ev.actions, 0) AS actions
+    FROM agg LEFT JOIN ev ON ev.visitor_id = agg.visitor_id)`;
+}
+
+/** How many visitors reached each stage in [from, to]. */
+async function journey(db, { from, to, sites = INSIGHTS_SITES } = {}) {
+  await ensureSchema(db);
+  const start = istDayStart(from); const end = istDayStart(to) + DAY_MS;
+  const row = await db.prepare(`WITH ${visitorFlagsSQL(sites)}
+    SELECT COUNT(*) AS all_visitors, ${Object.entries(JOURNEY_STAGES).filter(([key]) => key !== 'all').map(([key, condition]) => `COALESCE(SUM(${condition}), 0) AS ${key}`).join(', ')}
+    FROM f`).bind(start, end).first();
+  const { all_visitors: all, ...stages } = row ?? {};
+  return { from, to, sites, stages: { all: all ?? 0, ...stages } };
+}
+
+/** Visitors seen in [from, to], newest first or by another order, with search and stage filters. */
+async function listVisitors(db, { from, to, sites = INSIGHTS_SITES, q = '', stage = 'all', sort = 'recent', limit = 50, offset = 0 } = {}) {
+  await ensureSchema(db);
+  const condition = JOURNEY_STAGES[stage] ?? JOURNEY_STAGES.all;
+  const order = VISITOR_SORTS[sort] ?? VISITOR_SORTS.recent;
+  const search = String(q ?? '').trim().toLowerCase().slice(0, 80);
+  const { results } = await db.prepare(`WITH ${visitorFlagsSQL(sites)},
+    latest AS (SELECT visitor_id, site, city, region, country, network, device, os, browser, ip, channel, referrer_host, entry_path,
+        ROW_NUMBER() OVER (PARTITION BY visitor_id ORDER BY start_ts DESC) AS rn FROM s),
+    found AS (SELECT f.*, latest.site, latest.city, latest.region, latest.country, latest.network, latest.device, latest.os, latest.browser,
+        latest.ip, latest.channel, latest.referrer_host, latest.entry_path,
+        (SELECT first_ts FROM visitors WHERE id = f.visitor_id) AS seen_first
+      FROM f JOIN latest ON latest.visitor_id = f.visitor_id AND latest.rn = 1
+      WHERE (${condition}) AND (?5 = '' OR f.visitor_id IN (SELECT visitor_id FROM s WHERE instr(lower(visitor_id || ' ' || COALESCE(ip, '') || ' ' ||
+        COALESCE(city, '') || ' ' || COALESCE(region, '') || ' ' || COALESCE(network, '') || ' ' || COALESCE(device, '') || ' ' ||
+        COALESCE(os, '') || ' ' || COALESCE(browser, '') || ' ' || COALESCE(channel, '') || ' ' || COALESCE(referrer_host, '') || ' ' ||
+        COALESCE(entry_path, '')), ?5) > 0)))
+    SELECT *, COUNT(*) OVER () AS total FROM found ORDER BY ${order} LIMIT ?3 OFFSET ?4`)
+    .bind(istDayStart(from), istDayStart(to) + DAY_MS, Math.min(200, Math.max(1, limit)), Math.max(0, offset), search).all();
+  return { from, to, stage: JOURNEY_STAGES[stage] ? stage : 'all', sort: VISITOR_SORTS[sort] ? sort : 'recent', q: search, total: results[0]?.total ?? 0, visitors: results.map(({ total, ...row }) => row) };
+}
+
+/**
+ * Everything about one visitor: totals over all time, the days they came, the places,
+ * devices, networks and addresses seen, and their visits in full (newest first, `limit`
+ * at a time, older than `before`).
+ */
+async function visitorDetail(db, id, { before = Number.MAX_SAFE_INTEGER, limit = 10 } = {}) {
+  await ensureSchema(db);
+  const ist = `(start_ts + ${IST_OFFSET_MS})`;
+  const group = (column) => db.prepare(`SELECT ${column} AS key, COUNT(*) AS visits, MAX(start_ts) AS last_ts FROM sessions
+    WHERE visitor_id = ?1 GROUP BY key ORDER BY visits DESC, last_ts DESC LIMIT 12`).bind(id);
+  const [totals, first, days, places, devices, networks, addresses, sources, entries, sites, page] = await db.batch([
+    db.prepare(`SELECT COUNT(*) AS visits, COALESCE(SUM(pageviews), 0) AS pageviews, COALESCE(SUM(interactions), 0) AS actions,
+      COALESCE(SUM(engaged_ms), 0) AS engaged_ms, MIN(start_ts) AS first_ts, MAX(end_ts) AS last_ts, MAX(app) AS app
+      FROM sessions WHERE visitor_id = ?1`).bind(id),
+    db.prepare('SELECT first_ts, site FROM visitors WHERE id = ?1').bind(id),
+    db.prepare(`SELECT date(${ist} / 1000, 'unixepoch') AS day, COUNT(*) AS visits, SUM(pageviews) AS pageviews, SUM(engaged_ms) AS engaged_ms
+      FROM sessions WHERE visitor_id = ?1 GROUP BY day ORDER BY day`).bind(id),
+    group("TRIM(COALESCE(city, '') || CASE WHEN region <> '' AND region <> city THEN ', ' || region ELSE '' END || CASE WHEN country <> '' AND country <> 'IN' THEN ', ' || country ELSE '' END, ', ')"),
+    group("device || ' · ' || os || ' · ' || browser"),
+    group("COALESCE(network, '')"),
+    group("COALESCE(ip, '')"),
+    group("channel || CASE WHEN referrer_host <> '' THEN ' · ' || referrer_host ELSE '' END"),
+    group('entry_path'),
+    group('site'),
+    db.prepare('SELECT * FROM sessions WHERE visitor_id = ?1 AND start_ts < ?2 ORDER BY start_ts DESC LIMIT ?3').bind(id, before, Math.min(30, Math.max(1, limit) + 1)),
+  ]);
+  if (!totals.results[0]?.visits) return null;
+  const more = page.results.length > limit;
+  const sessions = page.results.slice(0, limit);
+  // The time indexes find each visit's rows; its id picks them out. One batch, one query.
+  const parts = sessions.length ? await db.batch(sessions.flatMap((session) => [
+    db.prepare('SELECT id, ts, path, title, engaged_ms, scroll, resumed FROM pageviews WHERE ts BETWEEN ?1 AND ?2 AND session_id = ?3 ORDER BY ts')
+      .bind(session.start_ts, session.end_ts + 6 * 3600000, session.id),
+    db.prepare('SELECT ts, name, label, value, path, pageview_id FROM events WHERE ts BETWEEN ?1 AND ?2 AND session_id = ?3 ORDER BY ts')
+      .bind(session.start_ts - 60000, session.end_ts + 6 * 3600000, session.id),
+  ])) : [];
+  return {
+    id,
+    totals: { ...totals.results[0], days: days.results.length, firstSeen: first.results[0]?.first_ts ?? totals.results[0].first_ts },
+    days: days.results,
+    seen: { places: places.results, devices: devices.results, networks: networks.results, addresses: addresses.results, sources: sources.results, entries: entries.results, sites: sites.results },
+    sessions: sessions.map((session, index) => ({ ...session, pageviews_list: parts[index * 2].results, events_list: parts[index * 2 + 1].results })),
+    more, before: more ? sessions.at(-1).start_ts : null,
+  };
+}
+
 /** One visit in full: its page views and events in order. */
 async function sessionDetail(db, id) {
   await ensureSchema(db);
@@ -1373,7 +1498,7 @@ async function exportCSV(db, table, from, to, { limit = 100000 } = {}) {
   return [names.join(','), ...results.map((row) => names.map((name) => cell(row[name])).join(','))].join('\r\n') + '\r\n';
 }
 
-return { INSIGHTS_SCHEMA_VERSION, IST_OFFSET_MS, ROLLUP_GRACE_MS, BOUNCE_ENGAGED_MS, INSIGHTS_SCHEMA, INSIGHTS_ORIGINS, INSIGHTS_SITES, API_CALLS_SITE, istDay, istDayStart, addDays, isDay, daysBetween, isDayFinal, isBotAgent, parseAgent, parseReferrer, classifyChannel, ensureSchema, normalizeBeacon, writeBeacon, apiClient, normalizeApiCall, writeApiCall, recentApiCalls, INSIGHTS_SESSION_DIMS, rollupSelectSQLs, buildRollup, liveRollup, firstDay, prepareRollups, clearRollups, reportSites, overview, live, sessionDetail, retention, EXPORT_TABLES, exportCSV };
+return { INSIGHTS_SCHEMA_VERSION, IST_OFFSET_MS, ROLLUP_GRACE_MS, BOUNCE_ENGAGED_MS, INSIGHTS_SCHEMA, INSIGHTS_ORIGINS, INSIGHTS_SITES, API_CALLS_SITE, istDay, istDayStart, addDays, isDay, daysBetween, isDayFinal, isBotAgent, parseAgent, parseReferrer, classifyChannel, ensureSchema, normalizeBeacon, writeBeacon, apiClient, normalizeApiCall, writeApiCall, recentApiCalls, INSIGHTS_SESSION_DIMS, rollupSelectSQLs, buildRollup, liveRollup, firstDay, prepareRollups, clearRollups, reportSites, overview, live, JOURNEY_STAGES, journey, listVisitors, visitorDetail, sessionDetail, retention, EXPORT_TABLES, exportCSV };
 })();
 
 const insights = (() => {
@@ -1505,6 +1630,19 @@ function createInsightsHandler({ store, now = () => Date.now(), origins = store.
       if (view === 'retention') {
         const weeks = Math.min(26, Math.max(2, Number(url.searchParams.get('weeks')) || 8));
         return json(200, await store.retention(db, { weeks, sites, now: time }));
+      }
+      if (view === 'journey' || view === 'visitors') {
+        const period = range(url, { maxDays: 93 });
+        if (!period) return json(400, { error: 'bad_range', message: 'Visitors and their journey can be shown for up to 93 days at a time.' });
+        if (view === 'journey') return json(200, await store.journey(db, { ...period, sites }));
+        const param = (name) => url.searchParams.get(name) ?? undefined;
+        return json(200, await store.listVisitors(db, { ...period, sites, q: param('q'), stage: param('stage'), sort: param('sort'), offset: Number(param('offset')) || 0 }));
+      }
+      if (view === 'visitor') {
+        const id = String(url.searchParams.get('id') ?? '').slice(0, 40);
+        const before = Number(url.searchParams.get('before')) || undefined;
+        const detail = await store.visitorDetail(db, id, { before });
+        return detail ? json(200, detail) : json(404, { error: 'not_found' });
       }
       if (view === 'session') {
         const detail = await store.sessionDetail(db, String(url.searchParams.get('id') ?? '').slice(0, 40));

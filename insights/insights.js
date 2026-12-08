@@ -31,7 +31,8 @@ const ago = (ms) => {
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
-  return `${Math.round(minutes / 1440)} days ago`;
+  const days = Math.round(minutes / 1440);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 };
 let regionNames; let languageNames;
 try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); languageNames = new Intl.DisplayNames(['en'], { type: 'language' }); } catch { /* Codes are shown as they are. */ }
@@ -52,13 +53,23 @@ const state = {
   token: localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || '',
   site: localStorage.getItem('azan-insights-site') || 'azantimes.in',
   range: localStorage.getItem('azan-insights-range') || '28',
-  tab: (location.hash.slice(1) || 'overview'),
+  tab: 'overview', visitorId: '',
+  visitors: { q: '', stage: 'all', sort: 'recent', offset: 0, rows: [], total: 0, key: '' }, journey: null, journeyKey: '',
+  profile: null, timeline: 'all', showSpeed: false,
   stats: null, statsKey: '', apiStats: null, apiStatsKey: '', live: null, retention: null, health: null,
   metric: 'dau', event: 'timetable', expanded: new Set(), filters: {}, places: new Map(),
 };
 const charts = new Map();
 const tables = new Map();
 let liveTimer = 0;
+
+/** The address after # chooses the report: #pages, #visitors, or #visitor/<number>. */
+function readRoute() {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash.startsWith('visitor/')) { state.tab = 'visitors'; state.visitorId = hash.slice(8, 48); return; }
+  state.tab = hash || 'overview'; state.visitorId = '';
+}
+readRoute();
 
 // ---------------------------------------------------------------------------------------
 // Data.
@@ -575,6 +586,270 @@ async function renderApi() {
     ${recent.calls.length ? `<div class="table-scroll"><table><tr><th>Time</th><th>Answer</th><th style="text-align:left">Program</th><th style="text-align:left">Asked for</th><th style="text-align:left">Nearest timetable</th><th style="text-align:left">Place</th><th style="text-align:left">Network</th><th style="text-align:left">IP address</th></tr>${recent.calls.map((call) => `<tr><td>${esc(`${dateLabel(new Date(call.ts + IST_MS).toISOString().slice(0, 10))} ${timeLabel(call.ts)}`)}</td><td>${esc(call.status)}${call.error ? ` <span class="badge">${esc(call.error)}</span>` : ''}</td><td style="text-align:left">${esc(call.client)}${call.origin ? ` · ${esc(call.origin)}` : ''}</td><td style="text-align:left">${esc([call.mode || '', call.method || '', call.has_date ? 'chosen date' : 'today'].filter(Boolean).join(' · '))}</td><td style="text-align:left">${esc(call.timetable ? placeName(call.timetable) : '')}</td><td style="text-align:left">${esc(place(call))}</td><td style="text-align:left">${esc(call.network ?? '')}</td><td style="text-align:left" class="mono">${esc(call.ip ?? '')}</td></tr>`).join('')}</table></div>` : '<p class="empty">No calls in the last 7 days.</p>'}</section>`;
 }
 
+// ---------------------------------------------------------------------------------------
+// Visitors: the journey stages, the list, and one visitor's full history.
+
+const VISITOR_PAGE = 50;
+const STAGES = [
+  { key: 'all', name: 'Arrived', detail: 'Opened any page' },
+  { key: 'timetable', name: 'Saw a timetable', detail: 'A prayer timetable was shown' },
+  { key: 'feature', name: 'Used a feature', detail: 'Search, date, share, export, preferences or similar' },
+  { key: 'keep', name: 'Set up to return', detail: 'Saved a place, turned on reminders or installed the app' },
+];
+const FEATURES = new Set(['search', 'search_no_results', 'location_dialog', 'detect_location', 'share', 'export_open', 'export_csv', 'export_image', 'view', 'date_change', 'settings_open', 'about_times', 'credits', 'report_open', 'report_email', 'report_copy', 'save_location', 'unsave_location', 'reminders', 'test_notification', 'install', 'app_installed', 'theme', 'text_size', 'time_format', 'prayer_alert_view']);
+const PROBLEMS = new Set(['timetable_error', 'search_no_results', 'not_found', 'js_error', 'offline']);
+const isKeep = (event) => ['save_location', 'app_installed', 'prayer_alert_view'].includes(event.name) || (event.name === 'reminders' && event.label === 'on') || (event.name === 'install' && event.label === 'accepted');
+const eventKind = (event) => (PROBLEMS.has(event.name) ? 'problem' : event.name === 'timetable' ? 'timetable' : isKeep(event) ? 'keep' : FEATURES.has(event.name) ? 'feature' : 'other');
+const shortId = (id) => String(id ?? '').slice(-6);
+const istDayOf = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 10);
+const placeOf = (row) => [row.city, row.region && row.region !== row.city ? row.region : ''].filter(Boolean).join(', ') || countryName(row.country);
+const deviceOf = (row) => [row.device, row.os, row.browser].filter(Boolean).join(' · ');
+const stageOf = (row) => (row.k ? ['keep', 'Set up to return'] : row.a ? ['feature', 'Used a feature'] : row.t ? ['timetable', 'Saw a timetable'] : ['none', 'Left early']);
+
+/** Visitors and stages read raw data, so the period is capped at 93 days (its last 93). */
+function visitorPeriod() {
+  const { from, to } = period();
+  const earliest = addDays(to, -92);
+  return { from: from < earliest ? earliest : from, to, capped: from < earliest };
+}
+
+async function loadVisitors({ append = false } = {}) {
+  const { from, to } = visitorPeriod();
+  const v = state.visitors;
+  const key = `${state.site}|${from}|${to}|${v.q}|${v.stage}|${v.sort}`;
+  if (!append && v.key === key && v.rows.length) return v;
+  const offset = append ? v.rows.length : 0;
+  const data = await api('visitors', { from, to, site: state.site, q: v.q, stage: v.stage, sort: v.sort, offset });
+  v.rows = append ? [...v.rows, ...data.visitors] : data.visitors; v.total = data.total; v.key = key;
+  return v;
+}
+async function loadJourney() {
+  const { from, to } = visitorPeriod();
+  const key = `${state.site}|${from}|${to}`;
+  if (state.journey && state.journeyKey === key) return state.journey;
+  state.journey = await api('journey', { from, to, site: state.site }); state.journeyKey = key;
+  return state.journey;
+}
+
+function renderJourney(j) {
+  const counts = j.stages;
+  const all = counts.all || 0;
+  const pct = (value, of) => (of ? `${Math.round((value / of) * 100)}%` : '-');
+  const rows = STAGES.map((stage, index) => {
+    const value = counts[stage.key] ?? 0;
+    const previous = index ? counts[STAGES[index - 1].key] ?? 0 : value;
+    const width = all ? Math.max(value ? 1.5 : 0, (value / all) * 100) : 0;
+    const lost = previous - value;
+    return `<button class="stage${state.visitors.stage === stage.key ? ' selected' : ''}" data-stage="${stage.key}" aria-pressed="${state.visitors.stage === stage.key}">
+      <span class="stage-name"><b>${index + 1}. ${esc(stage.name)}</b><small>${esc(stage.detail)}</small></span>
+      <span class="stage-bar"><span style="width:${width.toFixed(1)}%"></span></span>
+      <span class="stage-count"><b>${esc(fmt.n(value))}</b><small>${esc(pct(value, all))} of visitors</small></span>
+      <span class="stage-step">${index ? `${esc(pct(value, previous))} of step ${index}${lost > 0 ? `<small>${esc(fmt.n(lost))} stopped here</small>` : ''}` : '<small>Everyone counted</small>'}</span>
+    </button>`;
+  }).join('');
+  const returned = counts.returned ?? 0;
+  const dropChip = (key, label, value) => `<button class="chip${state.visitors.stage === key ? ' selected' : ''}" data-stage="${key}" aria-pressed="${state.visitors.stage === key}">${esc(label)} <b>${esc(fmt.n(value))}</b></button>`;
+  return `<section class="card"><div class="panel-head"><h2>Journey stages</h2><p>Different visitors in the period and how far each one went. Every stage counts only visitors who also reached the one before it. Choose a stage to list those visitors below.</p></div>
+    <div class="stages">${rows}</div>
+    <div class="chips" role="group" aria-label="More groups">
+      ${dropChip('returned', 'Came back on another day', returned)}
+      ${dropChip('no_timetable', 'Left without seeing a timetable', counts.no_timetable ?? 0)}
+      ${dropChip('timetable_only', 'Saw a timetable, used nothing else', counts.timetable_only ?? 0)}
+    </div></section>`;
+}
+
+function visitorRows(rows) {
+  return rows.map((row) => {
+    const [stageKey, stageName] = stageOf(row);
+    const newHere = row.seen_first && row.seen_first >= row.first_ts - 1000;
+    return `<tr class="clickable" data-visitor="${esc(row.visitor_id)}" tabindex="0">
+      <td style="text-align:left"><span class="who"><span class="avatar" aria-hidden="true">${esc(shortId(row.visitor_id).slice(0, 2).toUpperCase())}</span><span><b class="mono">${esc(shortId(row.visitor_id))}</b>${newHere ? ' <span class="badge">new</span>' : ''}${row.app ? ' <span class="badge">app</span>' : ''}<small>${esc(row.channel ?? '')}${row.referrer_host ? ` · ${esc(row.referrer_host)}` : ''}</small></span></span></td>
+      <td>${esc(ago(row.last_ts))}</td><td>${esc(fmt.n(row.visits))}</td><td>${esc(fmt.n(row.days))}</td><td>${esc(fmt.n(row.pageviews))}</td><td>${esc(fmt.n(row.actions))}</td><td>${esc(fmt.dur(row.engaged_ms))}</td>
+      <td style="text-align:left"><span class="pill ${stageKey}">${esc(stageName)}</span>${row.days >= 2 && row.t ? ' <span class="badge">came back</span>' : ''}</td>
+      <td style="text-align:left">${esc(placeOf(row))}</td><td style="text-align:left">${esc(deviceOf(row))}</td><td style="text-align:left" class="mono">${esc(row.ip ?? '')}</td></tr>`;
+  }).join('');
+}
+
+function renderVisitorList() {
+  const v = state.visitors;
+  const stage = [...STAGES, { key: 'returned', name: 'Came back on another day' }, { key: 'no_timetable', name: 'Left without seeing a timetable' }, { key: 'timetable_only', name: 'Saw a timetable, used nothing else' }].find((item) => item.key === v.stage);
+  const filters = [v.stage !== 'all' ? `<button class="chip selected" data-stage="all" aria-label="Clear the stage filter">${esc(stage?.name ?? v.stage)} ✕</button>` : '', v.q ? `<span class="chip">Matching “${esc(v.q)}”</span>` : ''].join('');
+  const head = `<p class="list-summary"><b>${esc(fmt.n(v.total))}</b> ${v.total === 1 ? 'visitor' : 'visitors'} ${filters}</p>`;
+  if (!v.rows.length) return `${head}<p class="empty">${v.q || v.stage !== 'all' ? 'No visitors match.' : 'No visitors in this period yet.'}</p>`;
+  return `${head}<div class="table-scroll"><table class="visitors"><tr><th style="text-align:left">Visitor</th><th>Last seen</th><th>Visits</th><th>Days</th><th>Pages</th><th>Actions</th><th>Engaged</th><th style="text-align:left">Furthest stage</th><th style="text-align:left">Place</th><th style="text-align:left">Device</th><th style="text-align:left">IP address</th></tr>${visitorRows(v.rows)}</table></div>
+    ${v.rows.length < v.total ? `<div class="table-foot"><button class="link-button" data-more-visitors>Show ${esc(fmt.n(Math.min(VISITOR_PAGE, v.total - v.rows.length)))} more</button><span class="muted">${esc(fmt.n(v.rows.length))} of ${esc(fmt.n(v.total))}</span></div>` : ''}`;
+}
+
+async function renderVisitors() {
+  const { from, to, capped } = visitorPeriod();
+  const [j] = await Promise.all([loadJourney(), loadVisitors()]);
+  const sorts = { recent: 'Latest', visits: 'Most visits', time: 'Most time', pages: 'Most pages', actions: 'Most actions' };
+  status(`Visitors · ${from === to ? dateLabel(from, { day: 'numeric', month: 'short', year: 'numeric' }) : `${dateLabel(from)} to ${dateLabel(to, { day: 'numeric', month: 'short', year: 'numeric' })}`} (India time)${capped ? ' · the last 93 days of the chosen period' : ''}`);
+  return `${renderJourney(j)}
+  <section class="card"><div class="panel-head"><h2>Visitors</h2><p>One row per device. Choose a visitor to see every visit, page and action in order.</p></div>
+    <div class="list-tools"><input type="search" id="visitor-search" placeholder="Search by visitor number, IP address, town, network, device or source" aria-label="Search visitors" value="${esc(state.visitors.q)}">
+      <div class="segmented" role="group" aria-label="Order">${Object.entries(sorts).map(([key, name]) => `<button data-sort="${key}" aria-pressed="${state.visitors.sort === key}">${esc(name)}</button>`).join('')}</div></div>
+    <div id="visitor-list">${renderVisitorList()}</div></section>`;
+}
+
+// One visitor.
+
+function vitalText(event) {
+  const value = Number(event.value);
+  if (event.label === 'CLS') return `CLS ${value.toFixed(3)}`;
+  return `${event.label} ${value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`}`;
+}
+function eventText(event) {
+  const label = event.label ?? '';
+  if (event.name === 'timetable') return `<b>${esc(placeName(label))}</b> timetable shown`;
+  if (event.name === 'search' || event.name === 'search_no_results') return `${esc(eventName(event.name))}: <b>“${esc(label)}”</b>`;
+  return `${esc(eventName(event.name))}${label ? `: <span class="muted">${esc(label)}</span>` : ''}`;
+}
+const offset = (ms) => { const seconds = Math.max(0, Math.round(ms / 1000)); return `+${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
+
+function visitStages(visit) {
+  const events = visit.events_list.filter((event) => event.name !== 'vital');
+  const timetables = [...new Set(events.filter((event) => event.name === 'timetable').map((event) => placeName(event.label)))];
+  const features = events.filter((event) => FEATURES.has(event.name) && !isKeep(event));
+  const keeps = events.filter(isKeep);
+  const problems = events.filter((event) => PROBLEMS.has(event.name));
+  const steps = [`<span class="step">Arrived${visit.channel ? ` via ${esc(visit.channel)}` : ''}${visit.referrer_host ? ` (${esc(visit.referrer_host)})` : ''}</span>`];
+  if (timetables.length) steps.push(`<span class="step timetable">Saw ${esc(timetables.length === 1 ? timetables[0] : `${timetables.length} timetables`)}</span>`);
+  if (features.length) steps.push(`<span class="step feature">Used ${esc(features.length === 1 ? eventName(features[0].name).toLowerCase() : `${features.length} features`)}</span>`);
+  if (keeps.length) steps.push(`<span class="step keep">${esc(keeps.map((event) => eventName(event.name)).filter((name, index, list) => list.indexOf(name) === index).join(', '))}</span>`);
+  steps.push(`<span class="step">Left from ${esc(visit.exit_path || visit.entry_path || '/')}</span>`);
+  return `<div class="steps">${steps.join('<span class="arrow" aria-hidden="true">→</span>')}${problems.length ? ` <span class="pill problem">! ${esc(fmt.n(problems.length))} ${problems.length === 1 ? 'problem' : 'problems'}</span>` : ''}</div>`;
+}
+
+function visitItems(visit) {
+  const filter = state.timeline;
+  const items = [];
+  if (filter === 'all' || filter === 'pages') {
+    for (const view of visit.pageviews_list) items.push({ ts: view.ts, kind: 'page', html: `${view.resumed ? 'Came back to' : 'Opened'} <b>${esc(view.path)}</b>${view.title ? ` <span class="muted">${esc(view.title)}</span>` : ''}<small>${esc(fmt.dur(view.engaged_ms))} engaged · scrolled ${esc(view.scroll ?? 0)}%</small>` });
+  }
+  for (const event of visit.events_list) {
+    if (event.name === 'vital') continue;
+    const kind = eventKind(event);
+    const show = filter === 'all' || (filter === 'timetables' && kind === 'timetable') || (filter === 'features' && (kind === 'feature' || kind === 'keep')) || (filter === 'problems' && kind === 'problem');
+    if (show) items.push({ ts: event.ts, kind, html: eventText(event) });
+  }
+  items.sort((a, b) => a.ts - b.ts);
+  if (!items.length) return '<p class="muted small">Nothing of this kind in this visit.</p>';
+  return `<ol class="journey">${items.map((item) => `<li class="${item.kind}"><span class="dot" aria-hidden="true">${item.kind === 'problem' ? '!' : ''}</span><time>${esc(timeLabel(item.ts, true))}<small>${esc(offset(item.ts - visit.start_ts))}</small></time><span>${item.html}</span></li>`).join('')}</ol>`;
+}
+
+function renderVisit(visit) {
+  const vitals = visit.events_list.filter((event) => event.name === 'vital');
+  const meta = [placeOf(visit), deviceOf(visit), visit.network, visit.ip ? `<span class="mono">${esc(visit.ip)}</span>` : '', visit.app ? 'installed app' : '', visit.site !== 'azantimes.in' ? visit.site : ''].filter(Boolean);
+  return `<article class="visit">
+    <header><div><b>${esc(timeLabel(visit.start_ts))}</b>${visit.end_ts - visit.start_ts > 60000 ? ` to ${esc(timeLabel(visit.end_ts))}` : ''} <span class="muted">· ${esc(fmt.n(visit.pageviews))} ${visit.pageviews === 1 ? 'page' : 'pages'} · ${esc(fmt.dur(visit.engaged_ms))} engaged</span></div>
+      <small>${meta.map((item) => (item.startsWith('<span') ? item : esc(item))).join(' · ')}</small></header>
+    ${visitStages(visit)}
+    ${visitItems(visit)}
+    ${state.showSpeed && vitals.length ? `<p class="speed">Page speed: ${vitals.map((event) => esc(vitalText(event))).join(' · ')}</p>` : ''}
+  </article>`;
+}
+
+function renderTimeline(profile) {
+  const groups = new Map();
+  for (const visit of profile.sessions) {
+    const day = istDayOf(visit.start_ts);
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day).push(visit);
+  }
+  return [...groups].map(([day, visits]) => `<section class="day"><h3>${esc(dateLabel(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}<span class="muted"> · ${esc(fmt.n(visits.length))} ${visits.length === 1 ? 'visit' : 'visits'}</span></h3>${visits.map(renderVisit).join('')}</section>`).join('');
+}
+
+/** Days with visits over the last 26 weeks, one square a day, darker for more visits. */
+function activityCalendar(days) {
+  const byDay = new Map(days.map((day) => [day.day, day]));
+  const today = istToday();
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday first.
+  const start = addDays(today, -(25 * 7 + weekday));
+  const cells = []; let monthRow = '';
+  for (let week = 0; week < 26; week += 1) {
+    const first = addDays(start, week * 7);
+    const showMonth = week === 0 || first.slice(8) <= '07';
+    monthRow += `<span>${showMonth ? esc(dateLabel(first, { month: 'short' })) : ''}</span>`;
+    for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+      const day = addDays(first, dayIndex);
+      if (day > today) { cells.push('<i class="future"></i>'); continue; }
+      const data = byDay.get(day);
+      const level = !data ? 0 : data.visits >= 5 ? 4 : data.visits >= 3 ? 3 : data.visits === 2 ? 2 : 1;
+      cells.push(`<i class="l${level}" data-day="${day}" data-tip="${esc(`${dateLabel(day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}: ${data ? `${data.visits} ${data.visits === 1 ? 'visit' : 'visits'}, ${data.pageviews} pages, ${fmt.dur(data.engaged_ms)} engaged` : 'no visit'}`)}"></i>`);
+    }
+  }
+  return `<div class="calendar-wrap"><div class="calendar-months">${monthRow}</div><div class="calendar" role="img" aria-label="Days with visits in the last 26 weeks: ${esc(fmt.n(days.filter((day) => day.day >= start).length))}">${cells.join('')}</div>
+    <div class="legend calendar-legend"><span>Fewer visits</span>${[0, 1, 2, 3, 4].map((level) => `<i class="l${level}"></i>`).join('')}<span>More</span></div></div>`;
+}
+
+function seenList(title, rows, { format = (key) => key || '(unknown)', mono = false } = {}) {
+  const items = rows.filter((row) => row.key !== null);
+  return `<div class="seen"><h3>${esc(title)}</h3>${items.length ? `<ul>${items.map((row) => `<li><span class="${mono ? 'mono' : ''}">${esc(format(row.key))}</span><small>${esc(fmt.n(row.visits))} ${row.visits === 1 ? 'visit' : 'visits'} · ${esc(ago(row.last_ts))}</small></li>`).join('')}</ul>` : '<p class="muted small">None recorded</p>'}</div>`;
+}
+
+async function loadProfile(id, { older = false } = {}) {
+  if (!older || !state.profile || state.profile.id !== id) {
+    state.profile = await api('visitor', { id });
+    return state.profile;
+  }
+  const next = await api('visitor', { id, before: state.profile.before });
+  state.profile.sessions.push(...next.sessions); state.profile.more = next.more; state.profile.before = next.before;
+  return state.profile;
+}
+
+async function renderVisitor() {
+  let profile;
+  try {
+    profile = state.profile?.id === state.visitorId ? state.profile : await loadProfile(state.visitorId);
+  } catch (error) {
+    if (error.message === 'not_found') return `<button class="link-button" data-back-visitors>← All visitors</button><p class="notice warn">No visits recorded for this visitor.</p>`;
+    throw error;
+  }
+  const t = profile.totals;
+  status(`Visitor ${shortId(profile.id)} · all time, every site`);
+  const loaded = profile.sessions.flatMap((visit) => visit.events_list);
+  const count = (list) => [...list.reduce((map, key) => map.set(key, (map.get(key) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+  const timetables = count(loaded.filter((event) => event.name === 'timetable').map((event) => placeName(event.label)));
+  const features = count(loaded.filter((event) => FEATURES.has(event.name)).map((event) => eventName(event.name)));
+  const chips = (list) => (list.length ? list.slice(0, 12).map(([name, n]) => `<span class="chip">${esc(name)} <b>${esc(fmt.n(n))}</b></span>`).join('') : '<span class="muted small">None in these visits</span>');
+  const filters = { all: 'Everything', pages: 'Pages', timetables: 'Timetables', features: 'Features', problems: 'Problems' };
+  return `<button class="link-button back" data-back-visitors>← All visitors</button>
+  <section class="card profile-head">
+    <div class="who big"><span class="avatar" aria-hidden="true">${esc(shortId(profile.id).slice(0, 2).toUpperCase())}</span><div>
+      <h2>Visitor <span class="mono">${esc(shortId(profile.id))}</span> ${t.days >= 2 ? '<span class="badge">returning</span>' : '<span class="badge">one day</span>'}${t.app ? ' <span class="badge">installed app</span>' : ''}</h2>
+      <p class="muted">First seen ${esc(dateLabel(istDayOf(t.firstSeen), { day: 'numeric', month: 'long', year: 'numeric' }))} at ${esc(timeLabel(t.firstSeen))} · last seen ${esc(ago(t.last_ts))}</p>
+      <p class="muted small">Visitor number <span class="mono">${esc(profile.id)}</span>: a random number kept in one browser on one device.</p></div></div>
+    <div class="actions-row"><button class="button secondary" data-copy="${esc(profile.id)}">Copy visitor number</button><button class="button secondary" data-download-visitor>Download as JSON</button></div>
+  </section>
+  <div class="kpis">
+    ${kpi({ label: 'Visits', value: t.visits })}${kpi({ label: 'Days with a visit', value: t.days })}${kpi({ label: 'Page views', value: t.pageviews })}
+    ${kpi({ label: 'Actions', value: t.actions, info: 'Taps on features, such as search, date, share or reminders' })}${kpi({ label: 'Engaged time', value: t.engaged_ms, format: fmt.dur })}${kpi({ label: 'Engaged per visit', value: t.visits ? t.engaged_ms / t.visits : NaN, format: fmt.dur })}
+  </div>
+  <section class="card"><div class="panel-head"><h2>When they came</h2><p>The last 26 weeks, India time. Point at a day for details.</p></div>${activityCalendar(profile.days)}</section>
+  <section class="card"><div class="panel-head"><h2>Seen with</h2><p>Over all visits, most frequent first.</p></div>
+    <div class="seen-grid">
+      ${seenList('Places', profile.seen.places)}${seenList('Devices', profile.seen.devices)}${seenList('Networks', profile.seen.networks)}
+      ${seenList('IP addresses', profile.seen.addresses, { mono: true, format: (key) => key || '(not recorded)' })}${seenList('How they arrived', profile.seen.sources)}${seenList('First page of each visit', profile.seen.entries)}
+    </div></section>
+  <section class="card"><div class="panel-head"><h2>Interests</h2><p>In the ${esc(fmt.n(profile.sessions.length))} ${profile.sessions.length === 1 ? 'visit' : 'visits'} below.</p></div>
+    <h3 class="sub">Timetables</h3><div class="chips">${chips(timetables)}</div>
+    <h3 class="sub">Features used</h3><div class="chips">${chips(features)}</div></section>
+  <section class="card"><div class="panel-head"><h2>Every visit, step by step</h2><p>Newest first. Each visit shows its stages, then every page and action with the time since the visit began.</p></div>
+    <div class="list-tools"><div class="segmented" role="group" aria-label="Show">${Object.entries(filters).map(([key, name]) => `<button data-timeline="${key}" aria-pressed="${state.timeline === key}">${esc(name)}</button>`).join('')}</div>
+      <label class="check"><input type="checkbox" id="show-speed" ${state.showSpeed ? 'checked' : ''}> Show page speed</label></div>
+    <div id="timeline">${renderTimeline(profile)}</div>
+    ${profile.more ? '<div class="table-foot"><button class="button secondary" data-older>Show older visits</button></div>' : ''}</section>`;
+}
+
+function openVisitor(id) {
+  if ($('session-dialog').open) $('session-dialog').close();
+  state.tab = 'visitors'; state.visitorId = id; state.timeline = 'all';
+  history.pushState(null, '', `#visitor/${encodeURIComponent(id)}`);
+  window.scrollTo(0, 0);
+  void render();
+}
+
 async function renderLive() {
   const data = state.live = await api('live', { site: state.site });
   const minutes = data.perMinute;
@@ -604,7 +879,7 @@ async function openSession(id) {
     ].sort((a, b) => a.ts - b.ts);
     const fact = (label, value) => (value ? `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>` : '');
     $('session-title').textContent = `Visit on ${dateLabel(new Date(session.start_ts + IST_MS).toISOString().slice(0, 10), { day: 'numeric', month: 'long' })} at ${timeLabel(session.start_ts)}`;
-    $('session-body').innerHTML = `<dl class="facts">${fact('Visitor', session.new_visitor ? 'First visit' : 'Returning')}${fact('Came from', [session.channel, session.referrer_host].filter(Boolean).join(' · '))}${fact('Campaign', [session.utm_source, session.utm_medium, session.utm_campaign].filter(Boolean).join(' / '))}${fact('Place', [session.city, session.region, countryName(session.country)].filter(Boolean).join(', '))}${fact('Network', session.network)}${fact('IP address', session.ip)}${fact('Device', `${session.device} · ${session.os} · ${session.browser}`)}${fact('Screen', session.screen)}${fact('Language', session.lang)}${fact('Opened in', session.app ? 'Installed app' : 'Browser')}${fact('Engaged time', fmt.dur(session.engaged_ms))}</dl>
+    $('session-body').innerHTML = `<p><button class="button secondary" data-visitor="${esc(session.visitor_id)}">See everything this visitor did →</button></p><dl class="facts">${fact('Visitor', session.new_visitor ? 'First visit' : 'Returning')}${fact('Came from', [session.channel, session.referrer_host].filter(Boolean).join(' · '))}${fact('Campaign', [session.utm_source, session.utm_medium, session.utm_campaign].filter(Boolean).join(' / '))}${fact('Place', [session.city, session.region, countryName(session.country)].filter(Boolean).join(', '))}${fact('Network', session.network)}${fact('IP address', session.ip)}${fact('Device', `${session.device} · ${session.os} · ${session.browser}`)}${fact('Screen', session.screen)}${fact('Language', session.lang)}${fact('Opened in', session.app ? 'Installed app' : 'Browser')}${fact('Engaged time', fmt.dur(session.engaged_ms))}</dl>
       <ol class="timeline">${items.map((item) => `<li><time>${esc(timeLabel(item.ts, true))}</time><span>${item.html}</span></li>`).join('')}</ol>`;
   } catch (error) {
     $('session-body').innerHTML = `<p class="error-text">${esc(error.message)}</p>`;
@@ -653,7 +928,9 @@ async function render() {
   clearInterval(liveTimer); liveTimer = 0;
   charts.clear(); tables.clear(); tooltip.hide();
   document.querySelectorAll('#tabs button').forEach((button) => (button.dataset.tab === state.tab ? button.setAttribute('aria-current', 'page') : button.removeAttribute('aria-current')));
-  $('site-select').disabled = state.tab === 'api'; // API calls are counted apart from the sites.
+  $('site-select').disabled = state.tab === 'api' || Boolean(state.visitorId); // API calls are counted apart; a visitor is shown whole.
+  $('range-select').disabled = Boolean(state.visitorId);
+  document.querySelectorAll('#tabs button').forEach((button) => { if (button.dataset.tab === 'visitors' && state.visitorId) button.setAttribute('aria-current', 'page'); });
   const view = $('view');
   try {
     if (state.tab === 'live') {
@@ -664,6 +941,8 @@ async function render() {
       view.innerHTML = await renderRetention();
     } else if (state.tab === 'data') {
       view.innerHTML = await renderData();
+    } else if (state.tab === 'visitors') {
+      view.innerHTML = state.visitorId ? await renderVisitor() : await renderVisitors();
     } else if (state.tab === 'api') {
       view.innerHTML = await renderApi();
       const { from, to } = period();
@@ -683,7 +962,7 @@ async function render() {
 
 function signOut(message = '') {
   localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY);
-  state.token = ''; state.stats = null; state.apiStats = null;
+  state.token = ''; state.stats = null; state.apiStats = null; state.journey = null; state.profile = null; state.visitors.key = '';
   $('shell').hidden = true; $('sign-in').hidden = false;
   $('sign-in-error').textContent = message;
 }
@@ -714,7 +993,8 @@ $('sign-in-form').addEventListener('submit', async (event) => {
 $('tabs').addEventListener('click', (event) => {
   const button = event.target.closest('[data-tab]');
   if (!button) return;
-  state.tab = button.dataset.tab; history.replaceState(null, '', `#${state.tab}`);
+  state.tab = button.dataset.tab; state.visitorId = '';
+  history.pushState(null, '', `#${state.tab}`);
   void render();
 });
 $('site-select').addEventListener('change', (event) => { state.site = event.target.value; localStorage.setItem('azan-insights-site', state.site); state.retention = null; void render(); });
@@ -725,7 +1005,7 @@ $('range-select').addEventListener('change', (event) => {
   void render();
 });
 for (const id of ['from-date', 'to-date']) $(id).addEventListener('change', () => void render());
-$('refresh').addEventListener('click', async () => { state.stats = null; state.apiStats = null; state.retention = null; void render(); });
+$('refresh').addEventListener('click', async () => { state.stats = null; state.apiStats = null; state.retention = null; state.journey = null; state.visitors.key = ''; if (state.profile) state.profile = null; void render(); });
 $('view').addEventListener('click', async (event) => {
   const target = event.target;
   const metric = target.closest('[data-metric]');
@@ -740,6 +1020,38 @@ $('view').addEventListener('click', async (event) => {
   if (csv) { tableCSV(csv.dataset.csv); return; }
   const row = target.closest('[data-row="e-all"]');
   if (row) { state.event = row.dataset.key; void render(); return; }
+  const visitor = target.closest('[data-visitor]');
+  if (visitor) { openVisitor(visitor.dataset.visitor); return; }
+  const stage = target.closest('[data-stage]');
+  if (stage) {
+    state.visitors.stage = state.visitors.stage === stage.dataset.stage && stage.dataset.stage !== 'all' ? 'all' : stage.dataset.stage;
+    await refreshVisitorList({ stages: true }); return;
+  }
+  const sort = target.closest('[data-sort]');
+  if (sort) { state.visitors.sort = sort.dataset.sort; document.querySelectorAll('[data-sort]').forEach((button) => button.setAttribute('aria-pressed', String(button === sort))); await refreshVisitorList(); return; }
+  if (target.closest('[data-more-visitors]')) {
+    target.disabled = true;
+    try { await loadVisitors({ append: true }); $('visitor-list').innerHTML = renderVisitorList(); } catch (error) { status(error.message); target.disabled = false; }
+    return;
+  }
+  if (target.closest('[data-back-visitors]')) { state.visitorId = ''; history.pushState(null, '', '#visitors'); void render(); return; }
+  const timeline = target.closest('[data-timeline]');
+  if (timeline) {
+    state.timeline = timeline.dataset.timeline;
+    document.querySelectorAll('[data-timeline]').forEach((button) => button.setAttribute('aria-pressed', String(button === timeline)));
+    $('timeline').innerHTML = renderTimeline(state.profile); return;
+  }
+  if (target.id === 'show-speed') { state.showSpeed = target.checked; $('timeline').innerHTML = renderTimeline(state.profile); return; }
+  if (target.closest('[data-older]')) {
+    target.disabled = true; target.textContent = 'Loading…';
+    try { await loadProfile(state.visitorId, { older: true }); void render(); } catch (error) { status(error.message); target.disabled = false; }
+    return;
+  }
+  const copy = target.closest('[data-copy]');
+  if (copy) { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = 'Copied'; } catch { status('Copy is not allowed here; select the number instead.'); } return; }
+  if (target.closest('[data-download-visitor]') && state.profile) {
+    download(JSON.stringify(state.profile, null, 2), `azantimes-visitor-${state.profile.id}.json`, 'application/json'); return;
+  }
   const visit = target.closest('[data-session]');
   if (visit) { void openSession(visit.dataset.session); return; }
   const exportButton = target.closest('[data-export]');
@@ -766,13 +1078,36 @@ $('view').addEventListener('keydown', (event) => {
   const row = event.target.closest('tr.clickable');
   if (row) { event.preventDefault(); row.click(); }
 });
+let searchTimer = 0;
 $('view').addEventListener('input', (event) => {
+  if (event.target.id === 'visitor-search') {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.visitors.q = event.target.value.trim(); void refreshVisitorList(); }, 350);
+    return;
+  }
   const id = event.target.dataset?.filter;
   if (!id) return;
   state.filters[id] = event.target.value;
   $(`t-${id}`).innerHTML = renderTable(id);
 });
 document.querySelector('[data-close]').addEventListener('click', () => $('session-dialog').close());
+$('session-body').addEventListener('click', (event) => { const visitor = event.target.closest('[data-visitor]'); if (visitor) openVisitor(visitor.dataset.visitor); });
+addEventListener('popstate', () => { readRoute(); if (state.token) void render(); });
+// Days in the visitor's calendar explain themselves on hover.
+$('view').addEventListener('pointermove', (event) => { const cell = event.target.closest?.('.calendar i[data-tip]'); if (cell) tooltip.show(esc(cell.dataset.tip), event); });
+$('view').addEventListener('pointerout', (event) => { if (event.target.closest?.('.calendar i[data-tip]')) tooltip.hide(); });
+
+/** Reload the visitor list (and the stage counts' highlight) without rebuilding the page, so the search box keeps its focus. */
+async function refreshVisitorList({ stages = false } = {}) {
+  const list = $('visitor-list');
+  if (!list) return;
+  list.classList.add('loading');
+  try {
+    await loadVisitors();
+    list.innerHTML = renderVisitorList();
+    if (stages && state.journey) document.querySelector('.stages')?.closest('.card')?.replaceWith(Object.assign(document.createElement('div'), { innerHTML: renderJourney(state.journey) }).firstElementChild);
+  } catch (error) { if (error.message !== 'Not signed in') status(error.message); } finally { list.classList.remove('loading'); }
+}
 let resizeTimer = 0;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawCharts, 150); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'live' && state.token) void render(); });
