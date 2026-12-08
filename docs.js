@@ -3,7 +3,7 @@
 // each endpoint page.
 // Try it requests this site's own /v2/ files and builds every element with textContent,
 // so nothing in a response is ever read as HTML.
-import { enhanceAll } from '/dashboard/js/brand-controls.js?v=eee37c54bdcc';
+import { enhanceAll } from '/dashboard/js/brand-controls.js?v=c28e890f46df';
 
 const API_BASE = 'https://api.azantimes.in';
 const TIME_ZONE = 'Asia/Kolkata';

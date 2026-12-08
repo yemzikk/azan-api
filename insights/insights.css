@@ -1,4 +1,4 @@
-@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=eee37c54bdcc) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=c28e890f46df) format("woff2");font-weight:200 800;font-display:swap}
 :root{
   color-scheme:light;
   --bg:#f7f6f2;--surface:#fff;--surface-2:#f1f3ee;--brand:#173b33;--text:#1d2823;--muted:#5d6a64;--line:#e2e6de;--grid:#eceee9;
@@ -107,14 +107,14 @@ tr.clickable:hover td{background:var(--surface-2)}
 .notice{border-left:4px solid var(--s1);background:var(--surface-2);padding:10px 14px;border-radius:8px;margin:0}
 .notice.warn{border-left-color:var(--warn)}
 .session-dialog{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--text);max-width:720px;width:calc(100% - 24px);padding:18px}
-.session-dialog::backdrop{background:rgba(0,0,0,.35)}
+.session-dialog::backdrop{background:rgba(0,0,0,.5)}
 .dialog-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .dialog-head h2{margin:0;font-size:18px}
 .timeline{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
-.timeline li{display:grid;grid-template-columns:70px 1fr;gap:10px;font-size:14px}
-.timeline time{color:var(--muted);font-variant-numeric:tabular-nums}
+.timeline li{display:grid;grid-template-columns:92px 1fr;gap:10px;font-size:14px}
+.timeline time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px 16px;margin:12px 0;font-size:14px}
-.facts dt{color:var(--muted);font-size:12px}.facts dd{margin:0}
+.facts dt{color:var(--muted);font-size:12px}.facts dd{margin:0;overflow-wrap:anywhere;min-width:0}
 .actions-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media (max-width:640px){.kpi .value{font-size:23px}.shell{padding:12px 10px 40px}.card{padding:14px}}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85em;white-space:nowrap}
@@ -186,7 +186,7 @@ table.visitors td{vertical-align:middle}
 .journey::before{content:"";position:absolute;left:10px;top:6px;bottom:6px;width:2px;background:var(--line)}
 .journey li{position:relative;display:grid;grid-template-columns:16px 96px 1fr;gap:10px;align-items:start;padding:5px 0;font-size:14px}
 .journey li small{display:block;color:var(--muted);font-size:12px}
-.journey time{font-variant-numeric:tabular-nums;color:var(--text);font-size:13px}
+.journey time{font-variant-numeric:tabular-nums;color:var(--text);font-size:13px;white-space:nowrap}
 .journey .dot{width:14px;height:14px;margin-top:2px;border-radius:50%;background:var(--surface);border:2px solid var(--prev);position:relative;z-index:1;display:grid;place-items:center;font-size:10px;font-weight:900;line-height:1}
 .journey .page .dot{border-color:var(--muted)}
 .journey .timetable .dot{background:var(--s1);border-color:var(--s1)}
@@ -215,3 +215,7 @@ table.visitors td:not([style]){white-space:nowrap}
 .seen .mono,.visit header small,.who.big .mono{white-space:normal;overflow-wrap:anywhere;word-break:break-all}
 .seen li>span{display:block;overflow-wrap:anywhere}
 table.visitors td.mono{white-space:normal;overflow-wrap:anywhere;min-width:16ch;max-width:22ch}
+/* While the visit dialog is open, only the dialog scrolls. */
+html.modal-open{overflow:hidden}
+.session-dialog{max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}
+.timeline li>span{min-width:0;overflow-wrap:anywhere}

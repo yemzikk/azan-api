@@ -877,7 +877,7 @@ async function renderLive() {
 async function openSession(id) {
   const dialog = $('session-dialog');
   $('session-body').innerHTML = '<p class="muted">Loading…</p>';
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) { dialog.showModal(); document.documentElement.classList.add('modal-open'); }
   try {
     const { session, pageviews, events } = await api('session', { id });
     const items = [
@@ -1098,6 +1098,10 @@ $('view').addEventListener('input', (event) => {
   $(`t-${id}`).innerHTML = renderTable(id);
 });
 document.querySelector('[data-close]').addEventListener('click', () => $('session-dialog').close());
+// The page behind the dialog stays still; it scrolls again when the dialog closes (any way).
+$('session-dialog').addEventListener('close', () => document.documentElement.classList.remove('modal-open'));
+// A click on the dimmed area outside the dialog closes it.
+$('session-dialog').addEventListener('click', (event) => { if (event.target === event.currentTarget) { const box = event.currentTarget.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) event.currentTarget.close(); } });
 $('session-body').addEventListener('click', (event) => { const visitor = event.target.closest('[data-visitor]'); if (visitor) openVisitor(visitor.dataset.visitor); });
 addEventListener('popstate', () => { readRoute(); if (state.token) void render(); });
 // Days in the visitor's calendar explain themselves on hover.

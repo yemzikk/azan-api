@@ -2,11 +2,11 @@ import {
   TIME_ZONE, PRAYERS, DISTRICTS, districtPath, pageTitle, getDateKey, addDays, formatDate, formatTime,
   getDay, getNextPrayer, getPrayerStates, getMonthRows,
   loadLocations, loadSchedule, getStored, setStored, normalizeDate,
-} from './prayer-data.js?v=eee37c54bdcc';
-import { PrayerNotifications } from './notifications.js?v=eee37c54bdcc';
-import { createExportSelection, createExportCSV } from './export-data.js?v=eee37c54bdcc';
-import { enhanceAll } from './brand-controls.js?v=eee37c54bdcc';
-import { searchFields, searchLocations } from './location-search.js?v=eee37c54bdcc';
+} from './prayer-data.js?v=c28e890f46df';
+import { PrayerNotifications } from './notifications.js?v=c28e890f46df';
+import { createExportSelection, createExportCSV } from './export-data.js?v=c28e890f46df';
+import { enhanceAll } from './brand-controls.js?v=c28e890f46df';
+import { searchFields, searchLocations } from './location-search.js?v=c28e890f46df';
 
 const $ = (id) => document.getElementById(id);
 // AzanTimes Insights (js/beat.js). Optional: if that file is blocked, nothing changes.
@@ -45,8 +45,8 @@ function setTheme(theme) {
   document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#131c18' : '#f8f9f5';
   $('theme-select').value = theme; $('theme-toggle').setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`);
   $('theme-toggle').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
-  document.querySelector('.product-badge').src = `./brand/zikklabs-product-badge${theme === 'dark' ? '-light' : ''}.svg?v=eee37c54bdcc`;
-  document.querySelector('.brand-logo').src = `./brand/azantimes-logo-compact${theme === 'dark' ? '-light' : ''}.svg?v=eee37c54bdcc`;
+  document.querySelector('.product-badge').src = `./brand/zikklabs-product-badge${theme === 'dark' ? '-light' : ''}.svg?v=c28e890f46df`;
+  document.querySelector('.brand-logo').src = `./brand/azantimes-logo-compact${theme === 'dark' ? '-light' : ''}.svg?v=c28e890f46df`;
   if (setTheme.ready && document.documentElement.dataset.trackedTheme !== theme) track('theme', theme);
   document.documentElement.dataset.trackedTheme = theme; setTheme.ready = true;
   setStored('azan-theme', theme);
@@ -504,8 +504,8 @@ $('export-image').addEventListener('click', async () => {
   try {
     const selection = exportSelection();
     button.disabled = true; $('export-status').textContent = `Preparing image · ${selection.summary}`;
-    const { exportPrayerImage } = await import('./export-image.js?v=eee37c54bdcc');
-    const { blob, filename } = await exportPrayerImage({ ...selection, logoUrl: new URL('../brand/azantimes-mark.svg?v=eee37c54bdcc', import.meta.url).href });
+    const { exportPrayerImage } = await import('./export-image.js?v=c28e890f46df');
+    const { blob, filename } = await exportPrayerImage({ ...selection, logoUrl: new URL('../brand/azantimes-mark.svg?v=c28e890f46df', import.meta.url).href });
     downloadBlob(blob, filename);
     $('export-status').textContent = `PNG download started · ${selection.summary}`;
     track('export_image', selection.period);
@@ -569,6 +569,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     void loadLocations().catch(() => {});
     if (state.location) void loadSchedule(state.location.id).catch(() => {});
   });
-  window.addEventListener('load', () => { navigator.serviceWorker.register(new URL('../sw.js?v=eee37c54bdcc', import.meta.url), { updateViaCache: 'none' }).catch(() => { /* Timetables still work without offline support. */ }); });
+  window.addEventListener('load', () => { navigator.serviceWorker.register(new URL('../sw.js?v=c28e890f46df', import.meta.url), { updateViaCache: 'none' }).catch(() => { /* Timetables still work without offline support. */ }); });
 }
 void init();
