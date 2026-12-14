@@ -1,4 +1,4 @@
-@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=c28e890f46df) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Atkinson Hyperlegible Next";src:url(/dashboard/fonts/atkinson-hyperlegible-next-latin.woff2?v=4c267e840efa) format("woff2");font-weight:200 800;font-display:swap}
 :root{
   color-scheme:light;
   --bg:#f7f6f2;--surface:#fff;--surface-2:#f1f3ee;--brand:#173b33;--text:#1d2823;--muted:#5d6a64;--line:#e2e6de;--grid:#eceee9;

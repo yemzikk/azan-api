@@ -6,7 +6,7 @@ How to choose a timetable, keep data fresh and handle errors, so the times peopl
 
 ## Choose the right timetable
 
-Some places have more than one calendar. Suggest the nearest from `coordinates`, and let people pick the one their masjid follows.
+Some places have more than one calendar. Suggest the nearest with [Find nearest timetables](https://api.azantimes.in/reference/find-nearest) or from `coordinates`, and let people pick the one their masjid follows.
 
 ## Cache a year, refresh on change
 
@@ -27,4 +27,5 @@ Check the HTTP status and the `Content-Type` header before parsing, and keep a h
 | Status | Meaning | What to do |
 | --- | --- | --- |
 | `200 OK` | The file exists. | Read the JSON. |
+| `400 Bad Request` | A query parameter of Find nearest timetables is missing, misspelt or out of range. | Read `error.message`, which says what to change. |
 | `404 Not Found` | The id or year does not exist. | Check the id in `locations.json` and the years in `index.json`. |

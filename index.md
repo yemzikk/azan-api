@@ -27,6 +27,6 @@ None. Every endpoint is public and read-only, with no API key, token or sign-up.
 ## Explore the documentation
 
 - [Quick start](https://api.azantimes.in/quick-start): Show today’s prayer times in a few lines of code.
-- [API reference](https://api.azantimes.in/reference/): Five endpoints, each with its own Try it panel.
+- [API reference](https://api.azantimes.in/reference/): Six endpoints, each with its own Try it panel.
 - [Response format](https://api.azantimes.in/guides/response-format): Every field in a timetable file.
 - [Best practices](https://api.azantimes.in/guides/best-practices): Choosing a timetable, caching and errors.

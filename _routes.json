@@ -1,1 +1,1 @@
-{"version":1,"include":["/calculate","/calculate/","/beat","/beat/*"],"exclude":[]}
+{"version":1,"include":["/calculate","/calculate/","/v2/nearest","/v2/nearest/","/beat","/beat/*"],"exclude":[]}

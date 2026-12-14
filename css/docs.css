@@ -5,21 +5,21 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url('/fonts/inter-latin.woff2?v=c28e890f46df') format('woff2');
+  src: url('/fonts/inter-latin.woff2?v=4c267e840efa') format('woff2');
 }
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
-  src: url('/fonts/jetbrains-mono-latin.woff2?v=c28e890f46df') format('woff2');
+  src: url('/fonts/jetbrains-mono-latin.woff2?v=4c267e840efa') format('woff2');
 }
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   font-style: normal;
   font-weight: 200 800;
   font-display: swap;
-  src: url('/fonts/atkinson-hyperlegible-next-latin.woff2?v=c28e890f46df') format('woff2');
+  src: url('/fonts/atkinson-hyperlegible-next-latin.woff2?v=4c267e840efa') format('woff2');
 }
 
 :root {
@@ -189,6 +189,7 @@ ul.list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; pad
 .param-h code { color: var(--forest); font-size: 13.5px; font-weight: 600; }
 .param-t { color: var(--muted); font-size: 13px; }
 .param-r { color: var(--gold-text); font-size: 12px; font-weight: 600; }
+.param-o { color: var(--muted); font-size: 12px; }
 .param p { margin-top: 4px; font-size: 14.5px; }
 .tree { margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--line-strong); }
 .tr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; font-size: 14px; line-height: 2; }
@@ -242,9 +243,12 @@ ul.list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; pad
 .field-wide { flex: 1 1 320px; }
 .field label { color: var(--forest); font: 600 13px var(--mono); }
 .field .bc-control, .field select { width: 100%; max-width: 420px; }
-.field select { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+.field select, .field input { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+.field-num input { width: 132px; font-family: var(--mono); font-size: 14px; font-variant-numeric: tabular-nums; }
+.field input:invalid { border-color: #b4543a; }
 .try-none { color: var(--muted); font-size: 14px; }
 .try-form .btn { margin-left: auto; }
+.try-form [data-try-locate] { margin-left: 0; }
 .console { overflow: hidden; border: 1px solid var(--forest); border-radius: 0 0 10px 10px; background: var(--code-bg); }
 .console-url { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 12px 10px 12px 14px; border-bottom: 1px solid var(--code-line); }
 .console-url .mb { margin-top: 1px; }

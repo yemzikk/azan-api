@@ -2,7 +2,7 @@
 
 > A read-only JSON API for Kerala prayer timetables: Subh (Fajr), sunrise, Dhuhr, Asr, Maghrib and Isha for all 140 Assembly constituencies and 51 regional calendars that masjids follow, for 2020 to 2031. No API key or sign-up is needed.
 
-The base URL is https://api.azantimes.in. Every endpoint is a JSON file fetched with GET. Times are 24-hour and local to Kerala (Asia/Kolkata, UTC+05:30). The whole documentation in one file: https://api.azantimes.in/llms-full.txt
+The base URL is https://api.azantimes.in. Every endpoint is fetched with GET and returns JSON. All but /v2/nearest are static files. Times are 24-hour and local to Kerala (Asia/Kolkata, UTC+05:30). The whole documentation in one file: https://api.azantimes.in/llms-full.txt
 
 ## Getting started
 
@@ -11,8 +11,9 @@ The base URL is https://api.azantimes.in. Every endpoint is a JSON file fetched 
 
 ## API reference
 
-- [Overview](https://api.azantimes.in/reference/index.md): Every AzanTimes API endpoint: list timetables, get a timetable, a year, the perpetual table and API information. All GET, all JSON.
+- [Overview](https://api.azantimes.in/reference/index.md): Every AzanTimes API endpoint: list timetables, find the nearest, get a timetable, a year, the perpetual table and API information. All GET, all JSON.
 - [List timetables](https://api.azantimes.in/reference/list-timetables.md): List every Kerala prayer timetable in the AzanTimes API, with its district, school, source calendar and coordinates.
+- [Find nearest timetables](https://api.azantimes.in/reference/find-nearest.md): Find the Kerala prayer timetables nearest a latitude and longitude with the AzanTimes API, closest first, with the distance to each one.
 - [Get a timetable](https://api.azantimes.in/reference/get-timetable.md): Get one Kerala prayer timetable from the AzanTimes API: its district, school, source calendar, coordinates and the years available.
 - [Get a year](https://api.azantimes.in/reference/get-year.md): Get a year of Kerala prayer times for one timetable as JSON: Subh, sunrise, Dhuhr, Asr, Maghrib and Isha for every day.
 - [Get the perpetual table](https://api.azantimes.in/reference/get-perpetual.md): Get the 366-day perpetual prayer timetable for a Kerala location from the AzanTimes API. It is valid for any year.

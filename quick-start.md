@@ -2,11 +2,11 @@
 
 Source: https://api.azantimes.in/quick-start (AzanTimes API documentation). Every page in one file: https://api.azantimes.in/llms-full.txt
 
-Show today’s prayer times in three steps. Every endpoint is a static JSON file, so you can open each one in a browser tab before writing any code.
+Show today’s prayer times in three steps. Every endpoint is a plain GET address that returns JSON, so you can open each one in a browser tab before writing any code.
 
 1. **Pick a timetable**
-   Fetch the list once. Each entry has an `id`, district, school and coordinates.
-   [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables)
+   Fetch the list once. Each entry has an `id`, district, school and coordinates. Or send a latitude and longitude to get the nearest.
+   [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables)[`GET /v2/nearest?lat=&lng=`](https://api.azantimes.in/reference/find-nearest)
 2. **Fetch the year**
    One file holds every day of the year. It stays the same from day to day, so cache it.
    [`GET /v2/locations/{id}/timetables/{year}.json`](https://api.azantimes.in/reference/get-year)

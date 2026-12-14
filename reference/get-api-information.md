@@ -93,6 +93,7 @@ curl https://api.azantimes.in/v2/index.json
   ],
   "links": {
     "locations": "/v2/locations.json",
+    "nearest": "/v2/nearest?lat={latitude}&lng={longitude}",
     "location": "/v2/locations/{id}.json",
     "timetable": "/v2/locations/{id}/timetables/{year}.json",
     "perpetual": "/v2/locations/{id}/timetables/perpetual.json",

@@ -4,7 +4,7 @@ Source: https://api.azantimes.in/reference/list-timetables (AzanTimes API docume
 
 `GET /v2/locations.json`
 
-Returns every timetable, sorted by name, with its district, school (Shafi’i or Hanafi), source calendar and coordinates. Fetch it once and use the coordinates to suggest the nearest timetable.
+Returns every timetable, sorted by name, with its district, school (Shafi’i or Hanafi), source calendar and coordinates. Fetch it once and use the coordinates to suggest the nearest timetable, or let [Find nearest timetables](https://api.azantimes.in/reference/find-nearest) do it for you.
 
 ## Path parameters
 

@@ -3,7 +3,7 @@
 // each endpoint page.
 // Try it requests this site's own /v2/ files and builds every element with textContent,
 // so nothing in a response is ever read as HTML.
-import { enhanceAll } from '/dashboard/js/brand-controls.js?v=c28e890f46df';
+import { enhanceAll } from '/dashboard/js/brand-controls.js?v=4c267e840efa';
 
 const API_BASE = 'https://api.azantimes.in';
 const TIME_ZONE = 'Asia/Kolkata';
@@ -256,7 +256,26 @@ function indexPreview(data) {
   ]);
 }
 
+function nearestPreview(data) {
+  const { query } = data;
+  const filters = [query.school && SCHOOLS[query.school], query.type && TYPES[query.type]].filter(Boolean).join(', ');
+  const where = `within ${query.radius} km of ${query.latitude}, ${query.longitude}${filters ? ` (${filters} only)` : ''}`;
+  if (!data.locations.length) return el('p', { class: 'muted' }, `No timetable is ${where}. Try a larger radius.`);
+  const body = el('tbody', {}, ...data.locations.map((location) => el('tr', {},
+    el('td', { class: 'mono' }, `${location.distanceKm} km`),
+    el('th', { scope: 'row' }, location.name),
+    el('td', {}, location.district ?? ''),
+    el('td', {}, SCHOOLS[location.school] ?? location.school),
+    el('td', {}, el('code', { class: 'mono' }, location.id)))));
+  return el('div', {},
+    el('p', { class: 'pv-note' }, `${data.count} ${data.count === 1 ? 'timetable' : 'timetables'} ${where}, nearest first.`),
+    el('div', { class: 'tw' }, el('table', { class: 'tbl' },
+      el('thead', {}, el('tr', {}, ...['Distance', 'Name', 'District', 'School', 'id'].map((heading) => el('th', { scope: 'col' }, heading)))),
+      body)));
+}
+
 function previewFor(kind, data) {
+  if (kind === 'nearest') return nearestPreview(data);
   if (kind === 'year' || kind === 'perpetual') return dayPreview(data, kind);
   if (kind === 'location') return locationPreview(data);
   if (kind === 'locations') return listPreview(data);
@@ -269,6 +288,7 @@ function setupTry(section) {
   const form = section.querySelector('[data-try-form]');
   const idSelect = form.querySelector('[name="id"]');
   const yearSelect = form.querySelector('[name="year"]');
+  const locate = form.querySelector('[data-try-locate]');
   const panel = section.querySelector('.console');
   const url = section.querySelector('[data-try-url]');
   const copyUrl = section.querySelector('[data-try-copy]');
@@ -287,9 +307,20 @@ function setupTry(section) {
     if ([...yearSelect.options].some((option) => option.value === year)) yearSelect.value = year;
   }
 
-  const path = () => template
+  // Find nearest timetables: lat and lng always, the rest only when they differ from the defaults.
+  function query() {
+    const params = new URLSearchParams();
+    for (const field of form.querySelectorAll('input, select')) {
+      const value = field.value.trim();
+      if (!field.name || (!value && !field.required) || (value === field.defaultValue && !field.required)) continue;
+      params.set(field.name, value);
+    }
+    return `?${params.toString()}`;
+  }
+
+  const path = () => (kind === 'nearest' ? `${template}${query()}` : template
     .replace('{id}', encodeURIComponent(idSelect?.value ?? ''))
-    .replace('{year}', yearSelect?.value ?? '');
+    .replace('{year}', yearSelect?.value ?? ''));
 
   function showPath(current) {
     const parts = current.split('/');
@@ -319,7 +350,11 @@ function setupTry(section) {
     try {
       const response = await fetch(current, { signal: request.signal, headers: { Accept: 'application/json' } });
       const text = await response.text();
-      if (!response.ok) throw new Error(`The server returned HTTP ${response.status}. Check the id and the year.`);
+      if (!response.ok) {
+        let message = '';
+        try { message = JSON.parse(text)?.error?.message ?? ''; } catch { /* Not JSON: use the status below. */ }
+        throw new Error(message ? `HTTP ${response.status}: ${message}` : `The server returned HTTP ${response.status}. Check the id and the year.`);
+      }
       if (!(response.headers.get('content-type') ?? '').includes('json')) throw new Error('The server returned a page instead of JSON. This file may not exist.');
       const data = JSON.parse(text);
       if (controller !== request) return;
@@ -353,6 +388,25 @@ function setupTry(section) {
     send();
   });
   form.addEventListener('change', () => send());
+  // Fills lat and lng from the browser. The reading stays on this page and goes only into the request.
+  locate?.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      error.textContent = 'Location is not available in this browser. Enter lat and lng instead.';
+      error.hidden = false;
+      return;
+    }
+    locate.disabled = true;
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      locate.disabled = false;
+      form.elements.lat.value = coords.latitude.toFixed(4);
+      form.elements.lng.value = coords.longitude.toFixed(4);
+      send();
+    }, () => {
+      locate.disabled = false;
+      error.textContent = 'Your location could not be read. Allow location for this site, or enter lat and lng instead.';
+      error.hidden = false;
+    }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+  });
   for (const button of views) button.addEventListener('click', () => setView(button.dataset.view));
   setView('json');
   send();

@@ -31,7 +31,7 @@ None. Every endpoint is public and read-only, with no API key, token or sign-up.
 ## Explore the documentation
 
 - [Quick start](https://api.azantimes.in/quick-start): Show today’s prayer times in a few lines of code.
-- [API reference](https://api.azantimes.in/reference/): Five endpoints, each with its own Try it panel.
+- [API reference](https://api.azantimes.in/reference/): Six endpoints, each with its own Try it panel.
 - [Response format](https://api.azantimes.in/guides/response-format): Every field in a timetable file.
 - [Best practices](https://api.azantimes.in/guides/best-practices): Choosing a timetable, caching and errors.
 
@@ -41,11 +41,11 @@ None. Every endpoint is public and read-only, with no API key, token or sign-up.
 
 Source: https://api.azantimes.in/quick-start
 
-Show today’s prayer times in three steps. Every endpoint is a static JSON file, so you can open each one in a browser tab before writing any code.
+Show today’s prayer times in three steps. Every endpoint is a plain GET address that returns JSON, so you can open each one in a browser tab before writing any code.
 
 1. **Pick a timetable**
-   Fetch the list once. Each entry has an `id`, district, school and coordinates.
-   [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables)
+   Fetch the list once. Each entry has an `id`, district, school and coordinates. Or send a latitude and longitude to get the nearest.
+   [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables)[`GET /v2/nearest?lat=&lng=`](https://api.azantimes.in/reference/find-nearest)
 2. **Fetch the year**
    One file holds every day of the year. It stays the same from day to day, so cache it.
    [`GET /v2/locations/{id}/timetables/{year}.json`](https://api.azantimes.in/reference/get-year)
@@ -146,6 +146,7 @@ All endpoints use `GET` and return JSON from `https://api.azantimes.in`. Ids are
 | Endpoint | Description | Size |
 | --- | --- | --- |
 | [`GET /v2/locations.json`](https://api.azantimes.in/reference/list-timetables) List timetables | Every timetable with its district, school and coordinates | `156 KB` |
+| [`GET /v2/nearest`](https://api.azantimes.in/reference/find-nearest) Find nearest timetables | The timetables nearest a latitude and longitude | `6 KB` |
 | [`GET /v2/locations/{id}.json`](https://api.azantimes.in/reference/get-timetable) Get a timetable | One timetable, with the years available | `1 KB` |
 | [`GET /v2/locations/{id}/timetables/{year}.json`](https://api.azantimes.in/reference/get-year) Get a year timetable (Most used) | Every day of one calendar year | `43 KB` |
 | [`GET /v2/locations/{id}/timetables/perpetual.json`](https://api.azantimes.in/reference/get-perpetual) Get the perpetual timetable | The 366-day table, valid for any year | `42 KB` |
@@ -158,6 +159,7 @@ Every file carries links to the next, so you can start at the index and follow t
 - `api.azantimes.in/v2/`
   - `index.json`: About the API
   - `locations.json`: 191 timetables
+  - `nearest?lat=&lng=`: Nearest timetables
   - `openapi.json`: OpenAPI 3.1
   - `locations/`
     - `{id}.json`: One timetable
@@ -180,7 +182,7 @@ Source: https://api.azantimes.in/reference/list-timetables
 
 `GET /v2/locations.json`
 
-Returns every timetable, sorted by name, with its district, school (Shafi’i or Hanafi), source calendar and coordinates. Fetch it once and use the coordinates to suggest the nearest timetable.
+Returns every timetable, sorted by name, with its district, school (Shafi’i or Hanafi), source calendar and coordinates. Fetch it once and use the coordinates to suggest the nearest timetable, or let [Find nearest timetables](https://api.azantimes.in/reference/find-nearest) do it for you.
 
 ## Path parameters
 
@@ -263,6 +265,126 @@ The `locations` array is shortened here to the first 2 of its 191 entries.
         "perpetual": "/v2/locations/alappuzha-assembly-constituency/timetables/perpetual.json",
         "dashboard": "https://azantimes.in/alappuzha-assembly-constituency",
         "legacy": "/v1/timesheets/Alappuzha_Assembly_Constituency/year.json"
+      }
+    }
+  ]
+}
+```
+
+---
+
+# Find nearest timetables
+
+Source: https://api.azantimes.in/reference/find-nearest
+
+`GET /v2/nearest`
+
+Send a latitude and longitude and get the nearest timetables, closest first, with the distance to each. By default it lists up to 8 within 70 km, as Use my location does on the AzanTimes prayer page. Some places have more than one timetable, so show the list and let people choose the one their masjid follows.
+
+## Query parameters
+
+- `lat` (number, required): Latitude in decimal degrees, north positive, for example `11.2588`. Also accepted as `latitude`.
+- `lng` (number, required): Longitude in decimal degrees, east positive, for example `75.7804`. Also accepted as `lon`, `long` or `longitude`.
+- `limit` (integer, optional): The most timetables to return, 1 to 50. Default 8.
+- `radius` (integer, optional): Only timetables within this many kilometres, 1 to 1000. Default 70.
+- `school` (string, optional): `shafii` or `hanafi`, to list only that school.
+- `type` (string, optional): `assembly-constituency` or `calendar`, to list only that type.
+
+## Returns
+
+An object with `query`, `count`, `dataVersion`, `links` and a `locations` array. Each entry is the same as in List timetables, with `distanceKm` added. You may get fewer than `limit` timetables when only a few are within the radius, and the array is empty when none are.
+
+JSON, 6 KB
+
+[Every field is described in Response format](https://api.azantimes.in/guides/response-format)
+
+> Distances are measured in a straight line to the point each timetable is prepared for. Prayer times change by about one minute for every 27 km east or west, so the nearest timetables give times very close to your own place.
+
+> Unlike the other endpoints, this one is not a static file. If your app works offline, fetch [List timetables](https://api.azantimes.in/reference/list-timetables) once and measure the distances on the device instead.
+
+> A missing, misspelt or out-of-range parameter returns `400 Bad Request` with an `error.message` that says what to change.
+
+## Example request
+
+```sh
+curl "https://api.azantimes.in/v2/nearest?lat=11.2588&lng=75.7804"
+```
+
+## Example response
+
+The `locations` array is shortened here to the first 2 of its 8 entries.
+
+```json
+{
+  "query": {
+    "latitude": 11.2588,
+    "longitude": 75.7804,
+    "limit": 8,
+    "radius": 70,
+    "school": null,
+    "type": null
+  },
+  "count": 8,
+  "dataVersion": "0ad2bf97751f",
+  "links": {
+    "self": "/v2/nearest?lat=11.2588&lng=75.7804",
+    "locations": "/v2/locations.json",
+    "location": "/v2/locations/{id}.json",
+    "documentation": "https://api.azantimes.in/reference/find-nearest"
+  },
+  "locations": [
+    {
+      "id": "kozhikode-south-assembly-constituency",
+      "name": "Kozhikode South",
+      "distanceKm": 0.5,
+      "type": "assembly-constituency",
+      "district": "Kozhikode",
+      "school": "shafii",
+      "source": {
+        "name": "Dr. Musthafa Darimi Nizami Karippur",
+        "description": "Perpetual prayer timetable for each Assembly constituency in Kerala, prepared with the approval of the Samastha Kerala Islam Matha Vidyabhyasa Board.",
+        "url": "https://www.musthafadarimikaripur.com",
+        "year": null
+      },
+      "coordinates": {
+        "latitude": 11.263,
+        "longitude": 75.782,
+        "basis": "calculation-point"
+      },
+      "legacyId": "Kozhikode_South_Assembly_Constituency",
+      "links": {
+        "self": "/v2/locations/kozhikode-south-assembly-constituency.json",
+        "timetable": "/v2/locations/kozhikode-south-assembly-constituency/timetables/{year}.json",
+        "perpetual": "/v2/locations/kozhikode-south-assembly-constituency/timetables/perpetual.json",
+        "dashboard": "https://azantimes.in/kozhikode-south-assembly-constituency",
+        "legacy": "/v1/timesheets/Kozhikode_South_Assembly_Constituency/year.json"
+      }
+    },
+    {
+      "id": "chandrika-hanafi",
+      "name": "Chandrika Hanafi",
+      "distanceKm": 1.6,
+      "type": "calendar",
+      "district": null,
+      "school": "hanafi",
+      "source": {
+        "name": "Chandrika Hanafi",
+        "description": null,
+        "url": null,
+        "year": null
+      },
+      "coordinates": {
+        "latitude": 11.245,
+        "longitude": 75.776,
+        "basis": "town"
+      },
+      "legacyId": "CHANDRIKA_HANAFI",
+      "links": {
+        "self": "/v2/locations/chandrika-hanafi.json",
+        "timetable": "/v2/locations/chandrika-hanafi/timetables/{year}.json",
+        "perpetual": "/v2/locations/chandrika-hanafi/timetables/perpetual.json",
+        "dashboard": "https://azantimes.in/chandrika-hanafi",
+        "legacy": "/v1/timesheets/CHANDRIKA_HANAFI/year.json"
       }
     }
   ]
@@ -579,6 +701,7 @@ curl https://api.azantimes.in/v2/index.json
   ],
   "links": {
     "locations": "/v2/locations.json",
+    "nearest": "/v2/nearest?lat={latitude}&lng={longitude}",
     "location": "/v2/locations/{id}.json",
     "timetable": "/v2/locations/{id}/timetables/{year}.json",
     "perpetual": "/v2/locations/{id}/timetables/perpetual.json",
@@ -640,7 +763,7 @@ How to choose a timetable, keep data fresh and handle errors, so the times peopl
 
 ## Choose the right timetable
 
-Some places have more than one calendar. Suggest the nearest from `coordinates`, and let people pick the one their masjid follows.
+Some places have more than one calendar. Suggest the nearest with [Find nearest timetables](https://api.azantimes.in/reference/find-nearest) or from `coordinates`, and let people pick the one their masjid follows.
 
 ## Cache a year, refresh on change
 
@@ -661,6 +784,7 @@ Check the HTTP status and the `Content-Type` header before parsing, and keep a h
 | Status | Meaning | What to do |
 | --- | --- | --- |
 | `200 OK` | The file exists. | Read the JSON. |
+| `400 Bad Request` | A query parameter of Find nearest timetables is missing, misspelt or out of range. | Read `error.message`, which says what to change. |
 | `404 Not Found` | The id or year does not exist. | Check the id in `locations.json` and the years in `index.json`. |
 
 ---
