@@ -31,6 +31,6 @@ Every file carries links to the next, so you can start at the index and follow t
 ## Path parameters
 
 - `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
-- `year` (integer, required): Calendar year from 2020 to 2031. A new year is added each January.
+- `year` (integer, required): Calendar year from 2020 to 2032. A new year is added each January.
 
 [Download the OpenAPI 3.1 description](https://api.azantimes.in/v2/openapi.json)

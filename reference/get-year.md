@@ -9,7 +9,7 @@ Returns every day of one calendar year, 1 January to 31 December. Dates are ISO 
 ## Path parameters
 
 - `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
-- `year` (integer, required): Calendar year from 2020 to 2031. A new year is added each January.
+- `year` (integer, required): Calendar year from 2020 to 2032. A new year is added each January.
 
 ## Returns
 

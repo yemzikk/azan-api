@@ -54,7 +54,7 @@ curl https://api.azantimes.in/v2/locations/kuttiady-assembly-constituency.json
   },
   "years": {
     "first": 2020,
-    "last": 2031
+    "last": 2032
   }
 }
 ```

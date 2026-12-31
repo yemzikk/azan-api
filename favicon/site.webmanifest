@@ -8,19 +8,19 @@
   "scope": "../",
   "icons": [
     {
-      "src": "android-chrome-192x192.png?v=4c267e840efa",
+      "src": "android-chrome-192x192.png?v=9e7cfcae0be5",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "android-chrome-512x512.png?v=4c267e840efa",
+      "src": "android-chrome-512x512.png?v=9e7cfcae0be5",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "maskable-icon-512x512.png?v=4c267e840efa",
+      "src": "maskable-icon-512x512.png?v=9e7cfcae0be5",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

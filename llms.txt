@@ -1,6 +1,6 @@
 # AzanTimes API
 
-> A read-only JSON API for Kerala prayer timetables: Subh (Fajr), sunrise, Dhuhr, Asr, Maghrib and Isha for all 140 Assembly constituencies and 51 regional calendars that masjids follow, for 2020 to 2031. No API key or sign-up is needed.
+> A read-only JSON API for Kerala prayer timetables: Subh (Fajr), sunrise, Dhuhr, Asr, Maghrib and Isha for all 140 Assembly constituencies and 51 regional calendars that masjids follow, for 2020 to 2032. No API key or sign-up is needed.
 
 The base URL is https://api.azantimes.in. Every endpoint is fetched with GET and returns JSON. All but /v2/nearest are static files. Times are 24-hour and local to Kerala (Asia/Kolkata, UTC+05:30). The whole documentation in one file: https://api.azantimes.in/llms-full.txt
 

@@ -2,7 +2,7 @@
 
 Source: https://api.azantimes.in/ (AzanTimes API documentation). Every page in one file: https://api.azantimes.in/llms-full.txt
 
-A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly constituencies and 51 regional calendars that masjids follow, for every year from 2020 to 2031. No API key or sign-up is needed.
+A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly constituencies and 51 regional calendars that masjids follow, for every year from 2020 to 2032. No API key or sign-up is needed.
 
 - Base URL: `https://api.azantimes.in`
 - Format: JSON over HTTPS, GET only
@@ -12,7 +12,7 @@ A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly co
 - Assembly constituencies: 140
 - Regional calendars: 51
 - Districts: 14
-- Years: 2020 to 2031
+- Years: 2020 to 2032
 
 ## Authentication
 

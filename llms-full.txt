@@ -6,7 +6,7 @@
 
 Source: https://api.azantimes.in/
 
-A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly constituencies and 51 regional calendars that masjids follow, for every year from 2020 to 2031. No API key or sign-up is needed.
+A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly constituencies and 51 regional calendars that masjids follow, for every year from 2020 to 2032. No API key or sign-up is needed.
 
 - Base URL: `https://api.azantimes.in`
 - Format: JSON over HTTPS, GET only
@@ -16,7 +16,7 @@ A read-only JSON API for Kerala prayer timetables. It covers all 140 Assembly co
 - Assembly constituencies: 140
 - Regional calendars: 51
 - Districts: 14
-- Years: 2020 to 2031
+- Years: 2020 to 2032
 
 ## Authentication
 
@@ -170,7 +170,7 @@ Every file carries links to the next, so you can start at the index and follow t
 ## Path parameters
 
 - `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
-- `year` (integer, required): Calendar year from 2020 to 2031. A new year is added each January.
+- `year` (integer, required): Calendar year from 2020 to 2032. A new year is added each January.
 
 [Download the OpenAPI 3.1 description](https://api.azantimes.in/v2/openapi.json)
 
@@ -449,7 +449,7 @@ curl https://api.azantimes.in/v2/locations/kuttiady-assembly-constituency.json
   },
   "years": {
     "first": 2020,
-    "last": 2031
+    "last": 2032
   }
 }
 ```
@@ -467,7 +467,7 @@ Returns every day of one calendar year, 1 January to 31 December. Dates are ISO 
 ## Path parameters
 
 - `id` (string, required): Timetable id from List timetables, for example `kuttiady-assembly-constituency`.
-- `year` (integer, required): Calendar year from 2020 to 2031. A new year is added each January.
+- `year` (integer, required): Calendar year from 2020 to 2032. A new year is added each January.
 
 ## Returns
 
@@ -643,7 +643,7 @@ curl https://api.azantimes.in/v2/index.json
   "utcOffset": "+05:30",
   "years": {
     "first": 2020,
-    "last": 2031
+    "last": 2032
   },
   "locationCount": 191,
   "prayers": [

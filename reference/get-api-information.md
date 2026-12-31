@@ -35,7 +35,7 @@ curl https://api.azantimes.in/v2/index.json
   "utcOffset": "+05:30",
   "years": {
     "first": 2020,
-    "last": 2031
+    "last": 2032
   },
   "locationCount": 191,
   "prayers": [
